@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
 import { App as CapacitorApp } from "@capacitor/app";
 import { isTauri } from "@tauri-apps/api/core";
 import type { PluginListenerHandle } from "@capacitor/core";
@@ -1755,19 +1755,18 @@ const swipeMinTrack = 48;
 
 interface SwipeGesture { pointer: number; x: number; y: number; axis: "x" | "y" | null; track: number; offset: number }
 
-/** A batch on the overview. Only sliding the pill's circle to the pill's right end (slide to unlock), or the keyboard
- *  on the pill, opens it; a click or tap does nothing, so scrolling past cards never opens one by accident. */
-function CompactBatchCard({ batch, selected, onOpen }: { batch: Batch; selected: boolean; onOpen(id: string): void }) {
+/** The card's glass "slide to unlock" pill. Only sliding the circle to the pill's right end, or the keyboard on the
+ *  pill, calls onOpen; a click or tap does nothing, so scrolling past cards never opens one by accident. */
+function SwipePill({ label, hint, action, pressed, buttonRef, onOpen }: { label: string; hint: string; action: string; pressed?: boolean; buttonRef?: Ref<HTMLButtonElement>; onOpen(): void }) {
   const [swipe, setSwipe] = useState({ offset: 0, track: swipeMinTrack, dragging: false });
   const gesture = useRef<SwipeGesture | null>(null);
-  const pressed = useRef(false);
+  const pointerPressed = useRef(false);
   const circle = useRef<HTMLSpanElement>(null);
-  const progress = batchProgress(batch);
   const release = () => {
     gesture.current = null;
     setSwipe((current) => ({ ...current, offset: 0, dragging: false }));
     // The click that follows a pointer release must still see that a pointer was pressed.
-    window.setTimeout(() => { pressed.current = false; });
+    window.setTimeout(() => { pointerPressed.current = false; });
   };
   // The circle travels from its resting spot to the pill's right end, keeping the same inset it has from the pill's edges.
   const measure = (pill: HTMLElement) => {
@@ -1776,8 +1775,52 @@ function CompactBatchCard({ batch, selected, onOpen }: { batch: Batch; selected:
     return dot && edge.width ? Math.max(swipeMinTrack, edge.right - (edge.height - dot.height) / 2 - dot.right) : swipeMinTrack;
   };
   return (
-    <article className={`design-batch-card bowed${selected ? " selected" : ""}${swipe.dragging ? " dragging" : ""}`}
-      style={{ "--tint": profileVisual(batch.profileSnapshot).color, "--swipe-x": `${swipe.offset}px`, "--swipe-progress": Math.min(1, swipe.offset / swipe.track) } as CSSProperties}
+    <div className="design-batch-clip bowed-media">
+      {/* A pointer click or tap never opens; keyboard and assistive-technology activation do. */}
+      <button aria-label={label} aria-pressed={pressed} className={`design-batch-swipe glass${swipe.dragging ? " dragging" : ""}`} type="button" ref={buttonRef}
+        style={{ "--swipe-x": `${swipe.offset}px`, "--swipe-progress": Math.min(1, swipe.offset / swipe.track) } as CSSProperties}
+        onClick={(event) => { if (event.detail === 0 || !pointerPressed.current) onOpen(); }}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          pointerPressed.current = true;
+          gesture.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, axis: null, track: measure(event.currentTarget), offset: 0 };
+        }}
+        onPointerMove={(event) => {
+          const current = gesture.current;
+          if (!current || current.pointer !== event.pointerId || current.axis === "y") return;
+          const dx = event.clientX - current.x;
+          const dy = event.clientY - current.y;
+          if (!current.axis) {
+            if (Math.hypot(dx, dy) < swipeSlop) return;
+            current.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+            if (current.axis === "y") return;
+            try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the pointer may already be gone */ }
+          }
+          current.offset = Math.min(current.track, Math.max(0, dx));
+          setSwipe({ offset: current.offset, track: current.track, dragging: true });
+        }}
+        onPointerUp={(event) => {
+          const current = gesture.current;
+          if (current?.pointer === event.pointerId && current.axis === "x" && current.offset >= current.track * swipeOpenShare) onOpen();
+          release();
+        }}
+        onPointerCancel={release}
+        // Touch captures the pointer to the inner span; moving that capture to the pill fires a bubbling lostpointercapture
+        // from the span, which must not end the slide. Only the pill itself losing capture does.
+        onLostPointerCapture={(event) => { if (event.target === event.currentTarget && gesture.current) release(); }}>
+        <span className="design-batch-circle" aria-hidden="true" ref={circle}><DesignIcon name="arrow" /></span>
+        <span className="design-batch-words"><span>{hint}</span><strong>{action}</strong></span>
+      </button>
+    </div>
+  );
+}
+
+/** A batch on the overview; its swipe pill opens it. */
+function CompactBatchCard({ batch, selected, onOpen }: { batch: Batch; selected: boolean; onOpen(id: string): void }) {
+  const progress = batchProgress(batch);
+  return (
+    <article className={`design-batch-card bowed${selected ? " selected" : ""}`}
+      style={{ "--tint": profileVisual(batch.profileSnapshot).color } as CSSProperties}
       onDragStart={(event) => event.preventDefault()}>
       <div className="design-batch-copy">
         <h3>{batch.name}</h3>
@@ -1788,42 +1831,7 @@ function CompactBatchCard({ batch, selected, onOpen }: { batch: Batch; selected:
         </div>
       </div>
       <BatchPhoto batch={batch} />
-      <div className="design-batch-clip bowed-media">
-        {/* A pointer click or tap never opens the batch; keyboard and assistive-technology activation do. */}
-        <button aria-label={`Open ${batch.name}`} aria-pressed={selected} className="design-batch-swipe glass" type="button"
-          onClick={(event) => { if (event.detail === 0 || !pressed.current) onOpen(batch.id); }}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            pressed.current = true;
-            gesture.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, axis: null, track: measure(event.currentTarget), offset: 0 };
-          }}
-          onPointerMove={(event) => {
-            const current = gesture.current;
-            if (!current || current.pointer !== event.pointerId || current.axis === "y") return;
-            const dx = event.clientX - current.x;
-            const dy = event.clientY - current.y;
-            if (!current.axis) {
-              if (Math.hypot(dx, dy) < swipeSlop) return;
-              current.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-              if (current.axis === "y") return;
-              try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the pointer may already be gone */ }
-            }
-            current.offset = Math.min(current.track, Math.max(0, dx));
-            setSwipe({ offset: current.offset, track: current.track, dragging: true });
-          }}
-          onPointerUp={(event) => {
-            const current = gesture.current;
-            if (current?.pointer === event.pointerId && current.axis === "x" && current.offset >= current.track * swipeOpenShare) onOpen(batch.id);
-            release();
-          }}
-          onPointerCancel={release}
-          // Touch captures the pointer to the inner span; moving that capture to the pill fires a bubbling lostpointercapture
-          // from the span, which must not end the slide. Only the pill itself losing capture does.
-          onLostPointerCapture={(event) => { if (event.target === event.currentTarget && gesture.current) release(); }}>
-          <span className="design-batch-circle" aria-hidden="true" ref={circle}><DesignIcon name="arrow" /></span>
-          <span className="design-batch-words"><span>Swipe</span><strong>for more</strong></span>
-        </button>
-      </div>
+      <SwipePill label={`Open ${batch.name}`} hint="Swipe" action="for more" pressed={selected} onOpen={() => onOpen(batch.id)} />
     </article>
   );
 }
@@ -2595,8 +2603,20 @@ function RichProfileText({ value }: { value: string }) {
   return <>{value.split(/(<b>.*?<\/b>)/g).map((part, index) => part.startsWith("<b>") ? <strong key={index}>{part.slice(3, -4)}</strong> : part)}</>;
 }
 
+// The profile editor shows one section at a time, picked from the same RubberSegment row as the batch filter
+// (user, 2026-11-30). Hidden sections stay mounted, so their fields keep their values and are submitted with Save.
+type ProfileSection = "guidance" | "conditions" | "checks" | "amounts" | "about";
+const profileSections: { value: ProfileSection; label: string; icon: "book" | "temp" | "bell" | "drop" | "note" }[] = [
+  { value: "guidance", label: "Guidance", icon: "book" },
+  { value: "conditions", label: "Conditions", icon: "temp" },
+  { value: "checks", label: "Checks", icon: "bell" },
+  { value: "amounts", label: "Amounts", icon: "drop" },
+  { value: "about", label: "About", icon: "note" },
+];
+
 function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }: ProfilesProps) {
   const [editing, setEditing] = useState<FermentationProfile | null>(null);
+  const [section, setSection] = useState<ProfileSection>("guidance");
   const [errors, setErrors] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [checkRows, setCheckRows] = useState<ProfileCheckRow[]>([]);
@@ -2627,6 +2647,7 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }
     setFieldErrors({});
     setMessage("");
     setEditing(profile);
+    setSection("guidance");
     setGuidanceRows(profile.guidance);
     setCheckRows(profile.checks.map((check) => ({
       id: check.id ?? createClientId(), name: check.name, intervalDays: check.intervalDays,
@@ -2644,6 +2665,28 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }
     setGuidanceRows([]);
     setFocusCheckId(null);
     onEditingChange(null);
+  }
+
+  function revealSection(fieldId?: string) {
+    const holder = fieldId ? document.getElementById(fieldId)?.closest<HTMLElement>("[data-section]") : null;
+    if (holder?.dataset.section) setSection(holder.dataset.section as ProfileSection);
+  }
+
+  function duplicate(profile: FermentationProfile) {
+    if (!draft.confirmDiscard()) return;
+    const copy = duplicateProfile(profile, createClientId(), `${profile.name} copy`);
+    onSave(copy);
+    draft.dirty.current = false;
+    closeEditor();
+    setMessage(`${copy.name} profile added.`);
+  }
+
+  function remove(profile: FermentationProfile) {
+    if (!window.confirm(`Delete ${profile.name}? This cannot be undone. Existing batches keep their profile snapshot.`)) return;
+    onDelete(profile.id);
+    draft.dirty.current = false;
+    closeEditor();
+    setMessage(`${profile.name} profile deleted. Existing batches are unchanged.`);
   }
 
   function updateCheck(id: string, update: Partial<ProfileCheckRow>) {
@@ -2721,6 +2764,7 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }
         mark([`profile-check-${check.id}-interval`], nextErrors.filter((message) => message === `${check.name || "Check"} interval must be a positive whole number.`));
       }
       setFieldErrors(adjacent);
+      revealSection(Object.keys(adjacent)[0]);
       return;
     }
 
@@ -2735,7 +2779,7 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }
       {editing && (() => {
         const phRange = phRangeFor(editing);
         return (
-          <div className="profile-editor-page" onChange={() => { draft.dirty.current = true; }} onInput={() => { setErrors([]); setFieldErrors({}); }} onInvalid={(event) => captureFieldError(event, (id, message) => setFieldErrors((previous) => ({ ...previous, [id]: message })))}>
+          <div className="profile-editor-page" onChange={() => { draft.dirty.current = true; }} onInput={() => { setErrors([]); setFieldErrors({}); }} onInvalid={(event) => captureFieldError(event, (id, message) => { setFieldErrors((previous) => ({ ...previous, [id]: message })); revealSection(id); })}>
             <header className="profile-mobile-bar">
               <StationLogo />
               <strong>FermentStation</strong>
@@ -2747,56 +2791,82 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }
               <span className="profile-editor-status"><i />Editable profile</span>
             </header>
 
-            <div className="profile-editor-grid">
-              <form className="profile-editor-form" id="profile-editor-form" key={editing.id} onSubmit={save}>
-                <section className="profile-editor-section bowed">
-                  <div className="profile-editor-section-head profile-editor-basics-head"><div><p className="profile-editor-kicker">01 / The method</p><h2>Guidance and conditions</h2><p className="profile-editor-intro">Set the steps and conditions used to start new batches.</p></div></div>
-                  <div className="profile-editor-fields">
-                    <div className="profile-editor-guidance">
-                      <div className="profile-editor-guidance-head"><span>Guidance (optional)</span><button className="profile-editor-text-button" onClick={addGuidanceStep} type="button">Add step</button></div>
-                      {guidanceRows.length === 0 && <p className="profile-editor-check-empty">No guidance steps yet. Add one when this profile needs a sequence to follow.</p>}
-                      <div className="profile-editor-guidance-rows">
-                        {guidanceRows.map((step, index) => <label className="profile-editor-guidance-row" key={index}><span>Guidance step {index + 1}</span><textarea aria-label={`Guidance step ${index + 1}`} onChange={(event) => updateGuidanceStep(index, event.target.value)} value={step} /><button className="profile-editor-text-button" onClick={() => removeGuidanceStep(index)} type="button">Remove step</button></label>)}
-                      </div>
-                    </div>
-                     <label className="profile-editor-field"><span>Temperature minimum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-temperature-min")} aria-label="Temperature minimum" defaultValue={editing.temperatureMinC ?? ""} min="0" max="100" name="temperatureMinC" step="any" type="number" /><i>°C</i></span><FieldError errors={fieldErrors} id="profile-temperature-min" /></label>
-                      <label className="profile-editor-field"><span>Temperature maximum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-temperature-max")} aria-label="Temperature maximum" defaultValue={editing.temperatureMaxC ?? ""} min="0" max="100" name="temperatureMaxC" step="any" type="number" /><i>°C</i></span><FieldError errors={fieldErrors} id="profile-temperature-max" /></label>
-                      <label className="profile-editor-field"><span>pH minimum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-ph-min")} aria-label="pH minimum" defaultValue={phRange.min} min="0" max="14" name="phMin" step="any" type="number" /><i>pH</i></span><FieldError errors={fieldErrors} id="profile-ph-min" /></label>
-                      <label className="profile-editor-field"><span>pH maximum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-ph-max")} aria-label="pH maximum" defaultValue={phRange.max} min="0" max="14" name="phMax" step="any" type="number" /><i>pH</i></span><FieldError errors={fieldErrors} id="profile-ph-max" /></label>
-                      <label className="profile-editor-field"><span>Expected duration</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-duration")} aria-label="Expected duration" defaultValue={editing.expectedDurationDays ?? ""} min="1" name="expectedDurationDays" type="number" /><i>days</i></span><FieldError errors={fieldErrors} id="profile-duration" /></label>
-                      <p className="profile-editor-field wide">The pH range edits the optimal zone. Other saved pH zones are kept.</p>
-                   </div>
-                </section>
-
-                <section className="profile-editor-section bowed">
-                  <div className="profile-editor-section-head"><div><p className="profile-editor-kicker">02 / Recurring checks</p><h2>Checks for each batch</h2><p className="profile-editor-intro">Copied to new batches and scheduled from their start date.</p></div><button className="profile-editor-text-button" onClick={addCheck} type="button">Add check</button></div>
-                  <div className="profile-editor-checks">
-                    {checkRows.length === 0 && <p className="profile-editor-check-empty">No recurring checks yet. Add one when this profile needs a repeating rhythm.</p>}
-                    {checkRows.map((check, index) => (
-                      <div className="profile-editor-check-row" key={check.id}>
-                        <label><span>Check</span><input {...fieldErrorProps(fieldErrors, `profile-check-${check.id}-name`)} aria-label={`Check name ${index + 1}`} onChange={(event) => updateCheck(check.id, { name: event.target.value })} placeholder="e.g. Taste and smell" ref={(input) => { checkInputsRef.current[check.id] = input; }} value={check.name} /><FieldError errors={fieldErrors} id={`profile-check-${check.id}-name`} /></label>
-                        <label><span>Every</span><input {...fieldErrorProps(fieldErrors, `profile-check-${check.id}-interval`)} aria-label={`Check interval ${index + 1}`} min="1" onChange={(event) => updateCheck(check.id, { intervalDays: Number(event.target.value) })} type="number" value={check.intervalDays || ""} /><FieldError errors={fieldErrors} id={`profile-check-${check.id}-interval`} /></label>
-                        <span className="profile-editor-check-unit">days</span>
-                        <button aria-label={`Remove ${check.name || "check"}`} className="utility-circle utility-circle-dark profile-editor-icon-button" onClick={() => removeCheck(index)} type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></svg></button>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
-                {editing.calculations.length > 0 && <section className="profile-editor-section bowed" aria-labelledby="profile-calculations-heading">
-                  <div className="profile-editor-section-head"><div><p className="profile-editor-kicker">03 / Amounts</p><h2 id="profile-calculations-heading">Amounts it works out</h2><p className="profile-editor-intro">These amounts come with the profile and stay the same. Enter what you measured when you start a batch to see how much to use.</p></div></div>
-                  <CalculationList profile={editing} />
-                </section>}
-
-                {errors.length > 0 && <div className="notice" role="alert">{errors.join(" ")}</div>}
-                <div className="profile-editor-actions"><button aria-label="Cancel" className="profile-editor-text-button" onClick={closeEditor} type="button">Cancel changes</button><button className="profile-editor-button primary" type="submit">Save profile <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button></div>
-              </form>
-
-               <aside className="profile-editor-aside" aria-label="Profile context">
-                 <article className="profile-editor-card bowed"><h2>What you measure</h2><p>{profileInputsText(editing)}</p><p>{editing.calculations.length ? "Enter this when you start a batch to see the amounts to use." : "Profiles you create do not work out amounts. Duplicate a starter profile to keep its amounts."}</p></article>
-                 <article className="profile-editor-card profile-editor-note bowed"><h2>Existing batches stay intact</h2><p>Saving or deleting a profile never changes the snapshots, checks or observations in batches you already started.</p></article>
-               </aside>
+            <div className="design-section-head batch-filter-head profile-editor-tabs">
+              <RubberSegment
+                aria-label="Profile sections"
+                className="batch-filter"
+                items={profileSections.filter(({ value }) => value !== "amounts" || editing.calculations.length > 0).map(({ value, label, icon }) => ({
+                  value,
+                  ariaLabel: label,
+                  icon: <span className="filter-mark" aria-hidden="true"><DesignIcon name={icon} /></span>,
+                  label: <span className="filter-word">{label}</span>,
+                }))}
+                value={section}
+                onChange={(value) => setSection(value as ProfileSection)}
+                trackColor="transparent"
+                thumbColor="var(--colour-action)"
+                textColor="var(--ink-fill)"
+                activeTextColor="var(--ink-fill)"
+                size="md"
+                radius={22}
+                inset={0}
+                equalSlots={false}
+              />
             </div>
+
+            <form className="profile-editor-form" id="profile-editor-form" key={editing.id} onSubmit={save}>
+              <section className="profile-editor-section bowed" data-section="guidance" hidden={section !== "guidance"}>
+                <div className="profile-editor-section-head"><div><p className="profile-editor-kicker">01 / The method</p><h2>Guidance</h2><p className="profile-editor-intro">Optional steps to follow when you start a batch.</p></div><button className="profile-editor-text-button" onClick={addGuidanceStep} type="button">Add step</button></div>
+                {guidanceRows.length === 0 && <p className="profile-editor-check-empty">No guidance steps yet. Add one when this profile needs a sequence to follow.</p>}
+                <div className="profile-editor-guidance-rows">
+                  {guidanceRows.map((step, index) => <label className="profile-editor-guidance-row" key={index}><span>Guidance step {index + 1}</span><textarea aria-label={`Guidance step ${index + 1}`} onChange={(event) => updateGuidanceStep(index, event.target.value)} value={step} /><button className="profile-editor-text-button" onClick={() => removeGuidanceStep(index)} type="button">Remove step</button></label>)}
+                </div>
+              </section>
+
+              <section className="profile-editor-section bowed" data-section="conditions" hidden={section !== "conditions"}>
+                <div className="profile-editor-section-head"><div><p className="profile-editor-kicker">02 / Conditions</p><h2>Temperature, pH and time</h2><p className="profile-editor-intro">The conditions used to start new batches.</p></div></div>
+                <div className="profile-editor-fields">
+                  <label className="profile-editor-field"><span>Temperature minimum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-temperature-min")} aria-label="Temperature minimum" defaultValue={editing.temperatureMinC ?? ""} min="0" max="100" name="temperatureMinC" step="any" type="number" /><i>°C</i></span><FieldError errors={fieldErrors} id="profile-temperature-min" /></label>
+                  <label className="profile-editor-field"><span>Temperature maximum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-temperature-max")} aria-label="Temperature maximum" defaultValue={editing.temperatureMaxC ?? ""} min="0" max="100" name="temperatureMaxC" step="any" type="number" /><i>°C</i></span><FieldError errors={fieldErrors} id="profile-temperature-max" /></label>
+                  <label className="profile-editor-field"><span>pH minimum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-ph-min")} aria-label="pH minimum" defaultValue={phRange.min} min="0" max="14" name="phMin" step="any" type="number" /><i>pH</i></span><FieldError errors={fieldErrors} id="profile-ph-min" /></label>
+                  <label className="profile-editor-field"><span>pH maximum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-ph-max")} aria-label="pH maximum" defaultValue={phRange.max} min="0" max="14" name="phMax" step="any" type="number" /><i>pH</i></span><FieldError errors={fieldErrors} id="profile-ph-max" /></label>
+                  <label className="profile-editor-field"><span>Expected duration</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-duration")} aria-label="Expected duration" defaultValue={editing.expectedDurationDays ?? ""} min="1" name="expectedDurationDays" type="number" /><i>days</i></span><FieldError errors={fieldErrors} id="profile-duration" /></label>
+                  <p className="profile-editor-field wide">The pH range edits the optimal zone. Other saved pH zones are kept.</p>
+                </div>
+              </section>
+
+              <section className="profile-editor-section bowed" data-section="checks" hidden={section !== "checks"}>
+                <div className="profile-editor-section-head"><div><p className="profile-editor-kicker">03 / Recurring checks</p><h2>Checks for each batch</h2><p className="profile-editor-intro">Copied to new batches and scheduled from their start date.</p></div><button className="profile-editor-text-button" onClick={addCheck} type="button">Add check</button></div>
+                <div className="profile-editor-checks">
+                  {checkRows.length === 0 && <p className="profile-editor-check-empty">No recurring checks yet. Add one when this profile needs a repeating rhythm.</p>}
+                  {checkRows.map((check, index) => (
+                    <div className="profile-editor-check-row" key={check.id}>
+                      <label><span>Check</span><input {...fieldErrorProps(fieldErrors, `profile-check-${check.id}-name`)} aria-label={`Check name ${index + 1}`} onChange={(event) => updateCheck(check.id, { name: event.target.value })} placeholder="e.g. Taste and smell" ref={(input) => { checkInputsRef.current[check.id] = input; }} value={check.name} /><FieldError errors={fieldErrors} id={`profile-check-${check.id}-name`} /></label>
+                      <label><span>Every</span><input {...fieldErrorProps(fieldErrors, `profile-check-${check.id}-interval`)} aria-label={`Check interval ${index + 1}`} min="1" onChange={(event) => updateCheck(check.id, { intervalDays: Number(event.target.value) })} type="number" value={check.intervalDays || ""} /><FieldError errors={fieldErrors} id={`profile-check-${check.id}-interval`} /></label>
+                      <span className="profile-editor-check-unit">days</span>
+                      <button aria-label={`Remove ${check.name || "check"}`} className="utility-circle utility-circle-dark profile-editor-icon-button" onClick={() => removeCheck(index)} type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></svg></button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {editing.calculations.length > 0 && <section className="profile-editor-section bowed" aria-labelledby="profile-calculations-heading" data-section="amounts" hidden={section !== "amounts"}>
+                <div className="profile-editor-section-head"><div><p className="profile-editor-kicker">04 / Amounts</p><h2 id="profile-calculations-heading">Amounts it works out</h2><p className="profile-editor-intro">These amounts come with the profile and stay the same. Enter what you measured when you start a batch to see how much to use.</p></div></div>
+                <CalculationList profile={editing} />
+              </section>}
+
+              <div className="profile-editor-about" data-section="about" hidden={section !== "about"}>
+                <article className="profile-editor-card bowed"><h2>What you measure</h2><p>{profileInputsText(editing)}</p><p>{editing.calculations.length ? "Enter this when you start a batch to see the amounts to use." : "Profiles you create do not work out amounts. Duplicate a starter profile to keep its amounts."}</p></article>
+                <article className="profile-editor-card profile-editor-note bowed"><h2>Existing batches stay intact</h2><p>Saving or deleting a profile never changes the snapshots, checks or observations in batches you already started.</p></article>
+              </div>
+
+              {errors.length > 0 && <div className="notice" role="alert">{errors.join(" ")}</div>}
+              <div className="profile-editor-actions">
+                {profiles.some(({ id }) => id === editing.id) && <div className="profile-editor-manage"><button aria-label={`Duplicate ${editing.name}`} className="profile-editor-button" onClick={() => duplicate(editing)} type="button">Duplicate</button><button aria-label={`Delete ${editing.name}`} className="profile-editor-button" onClick={() => remove(editing)} type="button">Delete</button></div>}
+                <button aria-label="Cancel" className="profile-editor-text-button" onClick={closeEditor} type="button">Cancel changes</button>
+                <button className="profile-editor-button primary" type="submit">Save profile <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button>
+              </div>
+            </form>
           </div>
         );
       })()}
@@ -2813,7 +2883,7 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }
                 <span className="profile-card-link">View guidance <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m7 17 10-10M7 7h10v10" /></svg></span>
               </button>
               <ProfilePhoto profile={profile} />
-              <button aria-label={`Edit ${profile.name}`} className="design-batch-pill" ref={(button) => { editButtons.current[profile.id] = button; }} onClick={() => edit(profile)} type="button"><span className="design-batch-bottom"><strong>Edit</strong><span>profile</span></span><span className="design-batch-go" aria-hidden="true"><DesignIcon name="back" /></span></button><button aria-label={`Duplicate ${profile.name}`} className="design-quiet profile-card-duplicate" onClick={() => { const copy = duplicateProfile(profile, createClientId(), `${profile.name} copy`); onSave(copy); setMessage(`${copy.name} profile added.`); }} type="button">Duplicate</button><button aria-label={`Delete ${profile.name}`} className="design-quiet profile-card-delete" onClick={() => { if (window.confirm(`Delete ${profile.name}? This cannot be undone. Existing batches keep their profile snapshot.`)) { onDelete(profile.id); setMessage(`${profile.name} profile deleted. Existing batches are unchanged.`); addProfileRef.current?.focus(); } }} type="button">Delete</button>
+              <SwipePill label={`Edit ${profile.name}`} hint="Swipe" action="to edit" buttonRef={(button) => { editButtons.current[profile.id] = button; }} onOpen={() => edit(profile)} />
             </article>
           );
         })}

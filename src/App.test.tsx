@@ -67,6 +67,10 @@ function profileManagementButton(name: string) {
   return screen.getByRole("button", { name });
 }
 
+function showProfileSection(name: string) {
+  fireEvent.click(within(screen.getByRole("radiogroup", { name: "Profile sections" })).getByRole("radio", { name }));
+}
+
 function newBatchSubmit() {
   return within(screen.getByRole("dialog", { name: "Start a batch" })).getByRole("button", { name: "Start a batch" });
 }
@@ -479,30 +483,30 @@ describe("batch workflow", () => {
     fireEvent.pointerMove(card(), { pointerId: 5, clientX: 100, clientY: 0 });
     fireEvent.pointerUp(card(), { pointerId: 5, clientX: 100, clientY: 0 });
     expect(opened()).toBe(false);
-    expect(card().classList.contains("dragging")).toBe(false);
+    expect(pill().classList.contains("dragging")).toBe(false);
     // A short slide fades "Swipe for more" in proportion and moves the circle, then springs back without opening.
     fireEvent.pointerDown(pill(), { button: 0, pointerId: 3, clientX: 0, clientY: 0 });
     fireEvent.pointerMove(pill(), { pointerId: 3, clientX: 12, clientY: 1 });
-    expect(card().classList.contains("dragging")).toBe(true);
-    expect(card().style.getPropertyValue("--swipe-x")).toBe("12px");
-    expect(Number(card().style.getPropertyValue("--swipe-progress"))).toBeCloseTo(0.25, 2);
+    expect(pill().classList.contains("dragging")).toBe(true);
+    expect(pill().style.getPropertyValue("--swipe-x")).toBe("12px");
+    expect(Number(pill().style.getPropertyValue("--swipe-progress"))).toBeCloseTo(0.25, 2);
     fireEvent.pointerUp(pill(), { pointerId: 3, clientX: 12, clientY: 1 });
     expect(opened()).toBe(false);
-    expect(card().classList.contains("dragging")).toBe(false);
-    expect(card().style.getPropertyValue("--swipe-x")).toBe("0px");
+    expect(pill().classList.contains("dragging")).toBe(false);
+    expect(pill().style.getPropertyValue("--swipe-x")).toBe("0px");
     // Slide to unlock: released at 40 of 48 (83 %, short of the 90 % threshold) the circle springs back without opening.
     fireEvent.pointerDown(pill(), { button: 0, pointerId: 6, clientX: 0, clientY: 0 });
     fireEvent.pointerMove(pill(), { pointerId: 6, clientX: 40, clientY: 1 });
-    expect(Number(card().style.getPropertyValue("--swipe-progress"))).toBeCloseTo(40 / 48, 2);
+    expect(Number(pill().style.getPropertyValue("--swipe-progress"))).toBeCloseTo(40 / 48, 2);
     fireEvent.pointerUp(pill(), { pointerId: 6, clientX: 40, clientY: 1 });
     expect(opened()).toBe(false);
-    expect(card().style.getPropertyValue("--swipe-x")).toBe("0px");
+    expect(pill().style.getPropertyValue("--swipe-x")).toBe("0px");
     // Slid to the pill's end (the track is clamped there), the release opens the batch.
     fireEvent.pointerDown(pill(), { button: 0, pointerId: 4, clientX: 0, clientY: 0 });
     fireEvent.pointerMove(pill(), { pointerId: 4, clientX: 100, clientY: 2 });
     // A touch's implicit capture on the circle moving to the pill fires a bubbling lostpointercapture; the slide survives it.
     fireEvent.lostPointerCapture(pill().querySelector(".design-batch-circle")!, { pointerId: 4 });
-    expect(Number(card().style.getPropertyValue("--swipe-progress"))).toBe(1);
+    expect(Number(pill().style.getPropertyValue("--swipe-progress"))).toBe(1);
     fireEvent.pointerUp(pill(), { pointerId: 4, clientX: 100, clientY: 2 });
     expect(opened()).toBe(true);
     // Keyboard activation of the focusable pill (Enter or Space fire a click with detail 0) opens a batch too.
@@ -1553,11 +1557,14 @@ describe("batch workflow", () => {
     fireEvent.change(screen.getByLabelText("Guidance step 1"), { target: { value: "Changed method." } });
     fireEvent.change(screen.getByLabelText("Check interval 1"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    fireEvent.click(profileManagementButton("Edit Kombucha F1"));
     vi.mocked(window.confirm).mockReturnValue(false);
     fireEvent.click(profileManagementButton("Delete Kombucha F1"));
-    expect(screen.getByRole("button", { name: "View Kombucha F1 guidance" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeTruthy();
     vi.mocked(window.confirm).mockReturnValue(true);
     fireEvent.click(profileManagementButton("Delete Kombucha F1"));
+    expect(screen.queryByRole("button", { name: "View Kombucha F1 guidance" })).toBeNull();
+    expect(screen.getByText("Kombucha F1 profile deleted. Existing batches are unchanged.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "My batches" }));
     const detail = within(screen.getByRole("complementary", { name: "Selected batch" }));
     expect(detail.getByText("Original observation")).toBeTruthy();
@@ -1598,6 +1605,8 @@ describe("batch workflow", () => {
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "House culture" } });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     expect(screen.getByRole("button", { name: "View House culture guidance" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^(?:Duplicate|Delete) / })).toBeNull();
+    fireEvent.click(profileManagementButton("Edit House culture"));
     fireEvent.click(profileManagementButton("Delete House culture"));
     expect(screen.queryByRole("button", { name: "View House culture guidance" })).toBeNull();
   });
@@ -1605,6 +1614,7 @@ describe("batch workflow", () => {
   it("duplicates a starter profile with its amounts and gives new profiles none", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
+    fireEvent.click(profileManagementButton("Edit Kimchi"));
     fireEvent.click(profileManagementButton("Duplicate Kimchi"));
     expect(screen.getByText("Kimchi copy profile added.")).toBeTruthy();
     const kimchi = createProfileState().profiles.find(({ id }) => id === "starter-kimchi")!;
@@ -1612,10 +1622,13 @@ describe("batch workflow", () => {
     expect(copy.id).not.toBe(kimchi.id);
     expect(copy).toMatchObject({ inputs: kimchi.inputs, calculations: kimchi.calculations });
     fireEvent.click(profileManagementButton("Edit Kimchi copy"));
+    showProfileSection("Amounts");
     expect(screen.getByRole("heading", { name: "Amounts it works out" })).toBeTruthy();
     expect(screen.getByText("Salt: 2% of the vegetable weight, e.g. 20 g for 1 kg")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(profileManagementButton("Add profile"));
+    expect(screen.queryByRole("radio", { name: "Amounts" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(?:Duplicate|Delete) / })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Amounts it works out" })).toBeNull();
     expect(screen.getByText(/Profiles you create do not work out amounts/)).toBeTruthy();
   });
@@ -1677,6 +1690,7 @@ describe("batch workflow", () => {
 
     expect((screen.getByLabelText(/Expected duration/) as HTMLInputElement).value).toBe("");
     expect(screen.getByText(/No recurring checks yet/)).toBeTruthy();
+    showProfileSection("Checks");
     fireEvent.click(screen.getByRole("button", { name: "Add check" }));
     const name = screen.getByLabelText("Check name 1");
     expect(document.activeElement).toBe(name);
@@ -1729,6 +1743,7 @@ describe("batch workflow", () => {
       fields = [screen.getByLabelText(kind === "name" ? "Name" : "Expected duration")];
       fireEvent.change(fields[0], { target: { value: kind === "name" ? "   " : "0" } });
     } else if (kind === "checks" || kind === "interval") {
+      showProfileSection("Checks");
       fireEvent.click(screen.getByRole("button", { name: "Add check" }));
       fireEvent.change(screen.getByLabelText("Check name 1"), { target: { value: "Taste" } });
       if (kind === "checks") {
@@ -1745,6 +1760,8 @@ describe("batch workflow", () => {
       fireEvent.change(fields[1], { target: { value: kind === "ph-incomplete" ? "4.2" : "2" } });
     }
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    // A failed save shows the section that holds the first invalid field.
+    if (kind !== "name") expect(fields[0].closest("[data-section]")!.hasAttribute("hidden")).toBe(false);
     for (const field of fields) {
       expect(field.getAttribute("aria-invalid")).toBe("true");
       const message = document.getElementById(field.getAttribute("aria-describedby")!);
@@ -1898,6 +1915,7 @@ describe("batch workflow", () => {
     const detail = within(screen.getByRole("complementary", { name: "Selected batch" }));
     fireEvent.click(navigation.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Edit Sauerkraut"));
+    showProfileSection("Amounts");
     const editor = within(document.getElementById("profile-editor-form")!);
     expect(editor.getByRole("heading", { name: "Amounts it works out" })).toBeTruthy();
     expect(editor.getByText("Salt: 2% of the cabbage weight, e.g. 20 g for 1 kg")).toBeTruthy();
@@ -1958,6 +1976,7 @@ describe("batch workflow", () => {
     fireEvent.click(navigation.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
     fireEvent.change(screen.getByLabelText(/Expected duration/), { target: { value: "14" } });
+    showProfileSection("Checks");
     fireEvent.click(screen.getByRole("button", { name: "Add check" }));
     fireEvent.change(screen.getByLabelText("Check name 1"), { target: { value: "Taste" } });
     fireEvent.change(screen.getByLabelText("Check interval 1"), { target: { value: "2" } });

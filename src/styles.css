@@ -242,6 +242,8 @@
   --batch-pill-reserve: max(var(--batch-pill-height), var(--batch-pill-label));
   /* The band a card keeps below its content for the pill (batch card, profile card): inset, pill, breathing room. */
   --batch-pill-foot: calc(var(--batch-pill-inset-bottom) + var(--batch-pill-reserve) + var(--space-3));
+  /* Profile card foot: room under the copy for the batch card's glass swipe pill. */
+  --profile-card-foot: calc(var(--batch-swipe-bottom) + var(--batch-swipe-height) + var(--space-3));
   /* A card's single primary action (spec §1.2 lime button; gap 12): 60 % of the card, h 63, centred on the
      card's bottom edge and half outside it; the host keeps 32 free below the capsule. */
   --card-action-width: 60%;
@@ -453,7 +455,6 @@ input::file-selector-button,
 .design-batch-card,
 .design-batch-card:hover:not(:disabled),
 .design-batch-photo,
-.design-batch-pill,
 .design-empty-card,
 .design-detail-photo,
 .design-photo-label,
@@ -518,7 +519,6 @@ input::file-selector-button,
 .quick-log-types button[aria-pressed="true"],
 .toggle-row:is([aria-pressed="true"], [aria-checked="true"], [aria-current="page"]),
 .design-batch-circle,
-.design-batch-go,
 .queue-icon.overdue,
 .done .design-check-complete,
 .design-checks-view,
@@ -552,8 +552,8 @@ h1 { font-size: var(--type-headline); font-weight: var(--type-headline-weight); 
 .design-batch-copy h3, .design-empty-card > p:first-child, .design-profile-copy h2, .profile-editor-title-input { font-size: var(--type-title); font-weight: var(--type-title-weight); line-height: var(--type-title-leading); letter-spacing: var(--type-title-tracking); }
 .design-batch-profile, .meas-value-small { font-size: var(--type-title-light); font-weight: var(--type-title-light-weight); line-height: var(--type-title-light-leading); letter-spacing: var(--type-title-light-tracking); }
 h2, h3, h4, .sm-panel-brand { font-size: var(--type-heading); font-weight: var(--type-heading-weight); line-height: var(--type-heading-leading); letter-spacing: var(--type-heading-tracking); }
-.design-tip h3, .design-batch-bottom strong, .design-batch-words strong, .design-detail-top h2, .bd-id h3, .bd-mini strong, .design-input-summary h4, .batch-component-header h4, .profile-editor-note h3, .station-dialog-body h3, .settings-card h3, .checks-paused-row strong, .upcoming-body b, .profile-mobile-bar strong { font-size: var(--type-subheading); font-weight: var(--type-subheading-weight); line-height: var(--type-subheading-leading); letter-spacing: var(--type-subheading-tracking); }
-.navigation button, .design-batch-bottom > span, .design-batch-words > span, .design-topbar-copy p, .design-check-copy strong, .toggle-row, .trash-item > span, .summary-row-label { font-size: var(--type-row); font-weight: var(--type-row-weight); line-height: var(--type-row-leading); letter-spacing: var(--type-row-tracking); }
+.design-tip h3, .design-batch-words strong, .design-detail-top h2, .bd-id h3, .bd-mini strong, .design-input-summary h4, .batch-component-header h4, .profile-editor-note h3, .station-dialog-body h3, .settings-card h3, .checks-paused-row strong, .upcoming-body b, .profile-mobile-bar strong { font-size: var(--type-subheading); font-weight: var(--type-subheading-weight); line-height: var(--type-subheading-leading); letter-spacing: var(--type-subheading-tracking); }
+.navigation button, .design-batch-words > span, .design-topbar-copy p, .design-check-copy strong, .toggle-row, .trash-item > span, .summary-row-label { font-size: var(--type-row); font-weight: var(--type-row-weight); line-height: var(--type-row-leading); letter-spacing: var(--type-row-tracking); }
 body, input, select, textarea, .station-dialog, .design-view-heading p, .screen-intro, .design-empty-checks, .checks-caught-up, .checks-paused p, .design-tip p, .timeline-entry, .batch-tools-heading p, .batch-tool-feedback, .batch-tools-danger p, .next-action p, .component-check-state, .station-dialog-body dd, .profile-card-guidance, .profile-editor-intro, .profile-editor-check-empty, .profile-editor-card > p, .calendar-helper, .calendar-empty, .settings-recovery ul, .settings-card p { font-size: var(--type-body); font-weight: var(--type-body-weight); line-height: var(--type-body-leading); letter-spacing: var(--type-body-tracking); }
 button, .small-card-tag, summary, .summary-row-count, .station-dialog-heading h2, .section-label a, .field-error, .calendar-day, .design-toast, .profile-editor-toast, .status, .design-badge, .zone, .bd-ring b, .recipe-measure > span, .batch-component-step, .component-field, .component-check-status, .station-field, .quick-log-fields label, .profile-facts, .profile-editor-status, .profile-editor-field, .profile-editor-check-row label, .profile-editor-guidance-head, .profile-editor-guidance-row, .settings-state-label, .settings-card label, .settings-exchange input[type="file"] { font-size: var(--type-label); font-weight: var(--type-label-weight); line-height: var(--type-label-leading); letter-spacing: var(--type-label-tracking); }
 small, .small-card-chip, .optional, .hint, .muted-copy, .eyebrow, .big-number-caption, .design-summary-label p, .design-stat-row > div:first-child, .design-stat-number > span, .design-section-head > span:not(.design-badge), .design-batch-label, .design-photo-label, .design-check-copy > span, .checks-paused-row > span > span, .upcoming-strip time, .upcoming-strip button > div, .detail-check-state, .bd-id p, .bd-kick, .bd-chip, .bd-safe, .bd-axis, .bd-empty, .bd-mini time, .bd-label, .bd-quick-item span, .bd-ring small, .timeline-description, .timeline-entry > time, .bd-steps, .wb-panel > h4 > span, .meas-label, .meas-note, .component-pair-label, .component-empty, .station-dialog-body dl, .station-helper, .station-options, .quick-log-actions > span, .logger-options, .profile-toolbar, .profile-card-link, .profile-editor-eyebrow, .profile-editor-kicker, .profile-editor-suffix i, .profile-editor-check-unit, .calculation-reason, .profile-editor-meta > div, .calendar-weekdays, .calendar-legend, .upcoming-date span, .upcoming-body p, .setting-export, .settings-version { font-size: var(--type-meta); font-weight: var(--type-meta-weight); line-height: var(--type-meta-leading); letter-spacing: var(--type-meta-tracking); color: var(--ink-meta); }
@@ -826,7 +826,7 @@ button.summary-row-count:hover:not(:disabled) { --glass: var(--colour-background
   .design-batch-card.selected { --stroke: var(--colour-action); --stroke-w: var(--bowed-stroke); }
 }
 /* The pill sits under the card outline's clip, which would cut its focus ring; the card draws it with its stroke. */
-.design-batch-card:has(.design-batch-swipe:focus-visible) { --stroke: var(--colour-text); --stroke-w: var(--stroke-focus); }
+:is(.design-batch-card, .profile-card):has(.design-batch-swipe:focus-visible) { --stroke: var(--colour-text); --stroke-w: var(--stroke-focus); }
 .design-batch-copy { position: relative; z-index: 3; display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; padding: var(--batch-inset-top) var(--batch-inset-x) 0; }
 /* Two title lines, then an ellipsis; the pill's accessible name ("Open <name>") keeps the name whole. The overhang
    padding keeps leading-1 glyphs unclipped without moving the lines. */
@@ -850,27 +850,23 @@ button.summary-row-count:hover:not(:disabled) { --glass: var(--colour-background
 /* The pill's layer: the card outline clips the pill's glass where it starts off the card's left edge; the circle
    rests inside the edge. It stacks above the copy (which spans the card) so the pill gets the pointer; only the
    pill takes pointer events, and a horizontal drag on it slides the circle. */
-.design-batch-card > .design-batch-clip { z-index: 4; pointer-events: none; }
+:is(.design-batch-card, .profile-card) > .design-batch-clip { z-index: 4; pointer-events: none; }
 /* The cut-outs spill past the right-hand cards into the dashboard's gutter; they must not make it scroll sideways, and clip (not hidden) keeps it from becoming a scroll container. */
 .design-dashboard:has(> .batch-overview-frame) { overflow-x: clip; }
 .design-batch-swipe { position: absolute; left: var(--batch-swipe-left); bottom: var(--batch-swipe-bottom); display: flex; align-items: center; gap: var(--batch-swipe-gap); height: var(--batch-swipe-height); min-height: var(--batch-swipe-height); padding: var(--batch-swipe-padding); border: 0; border-radius: var(--radius-control); --glass: var(--batch-swipe-glass); box-shadow: var(--batch-swipe-shadow); text-align: start; pointer-events: auto; touch-action: pan-y; cursor: grab; }
 button.design-batch-swipe.glass:hover:not(:disabled) { --glass: var(--batch-swipe-glass); }
 .design-batch-swipe:active:not(:disabled) { transform: none; }
-.design-batch-card.dragging .design-batch-swipe { cursor: grabbing; }
+.design-batch-swipe.dragging { cursor: grabbing; }
 /* "Swipe for more" fades as the circle slides over it (--swipe-progress 0 to 1) and returns on release. The circle
    paints above the words; under reduced motion the global rule drops the spring and fade, keeping the drag direct. */
 .design-batch-words { display: grid; opacity: calc(1 - var(--swipe-progress, 0)); transition: opacity var(--control-duration) var(--motion-easing); }
 .design-batch-circle { position: relative; z-index: 1; display: grid; flex: none; place-items: center; width: var(--batch-circle); height: var(--batch-circle); border-radius: 50%; background: var(--colour-surface-inverse); box-shadow: var(--batch-circle-shadow); translate: var(--swipe-x, 0) 0; transition: translate var(--batch-spring), transform var(--control-duration) var(--motion-easing); }
 .design-batch-circle svg { width: var(--nav-icon); height: var(--nav-icon); stroke-width: var(--batch-arrow-stroke); }
-.design-batch-card.dragging :is(.design-batch-words, .design-batch-circle) { transition: none; }
+.design-batch-swipe.dragging :is(.design-batch-words, .design-batch-circle) { transition: none; }
 @media (hover: hover) {
-  .design-batch-card:hover .design-batch-circle { transform: var(--batch-circle-nudge); }
+  :is(.design-batch-card, .profile-card):hover .design-batch-circle { transform: var(--batch-circle-nudge); }
   .design-batch-card:hover > .design-batch-photo:not(.user-photo) img { transform: var(--batch-cutout-hover); }
 }
-.design-batch-pill { position: absolute; left: var(--batch-pill-inset-x); bottom: 0; display: flex; align-items: center; gap: var(--space-2); width: var(--batch-pill-width); aspect-ratio: var(--batch-pill-ratio); margin-bottom: var(--batch-pill-inset-bottom); padding: 0 calc(var(--batch-pill-circle) + var(--space-3)) 0 var(--batch-pill-text); border: var(--stroke-width) solid var(--colour-hairline); border-radius: var(--radius-control); background: var(--colour-background); text-align: start; }
-.design-batch-bottom { display: flex; flex-direction: column; min-width: 0; }
-.design-batch-go { position: absolute; top: var(--batch-go-inset-y); bottom: var(--batch-go-inset-y); right: var(--batch-go-inset-x); display: grid; place-items: center; aspect-ratio: 1; border-radius: 50%; background: var(--colour-surface-inverse); }
-.design-batch-go svg { width: var(--nav-icon); height: var(--nav-icon); scale: -1 1; }
 .design-batch-photo { position: absolute; inset: 0; z-index: -1; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: var(--space-2); padding: 0 var(--batch-card-inset-x) calc(var(--batch-pill-inset-bottom) + var(--space-2)); pointer-events: none; }
 .design-batch-photo img { position: absolute; left: var(--batch-photo-left); top: 0; width: var(--batch-photo-width); height: 100%; padding-top: var(--batch-title-band); object-fit: contain; object-position: center bottom; transition: transform var(--motion-photo-duration) var(--motion-easing); }
 .design-batch-photo.user-photo img { width: calc(100% - var(--batch-photo-left) - var(--batch-card-inset-x)); padding-bottom: var(--batch-card-inset-y); object-position: center; }
@@ -1169,7 +1165,7 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
 .profile-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .profile-add { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
 .profile-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
-.profile-card { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(100px, 0.8fr); align-items: stretch; min-width: 0; gap: var(--space-3); padding: var(--card-padding) var(--card-padding) var(--batch-pill-foot); --fill: var(--profile-colour); }
+.profile-card { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(100px, 0.8fr); align-items: stretch; min-width: 0; gap: var(--space-3); padding: var(--card-padding) var(--card-padding) var(--profile-card-foot); --fill: var(--profile-colour); }
 .profile-card-main { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: var(--space-6); min-width: 0; width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius-line); text-align: left; }
 .profile-card-main:hover:not(:disabled) { transform: translateY(-2px); background: var(--colour-background); }
 .design-profile-visual { position: relative; display: grid; place-items: center; width: 100%; min-height: 240px; align-self: stretch; }
@@ -1183,10 +1179,8 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
 .profile-facts > span { display: inline-flex; align-items: center; min-height: var(--batch-chip-height); border-radius: var(--radius-control); padding-inline: var(--space-4); }
 .profile-card-guidance { overflow-wrap: anywhere; }
 .profile-card-link { display: flex; justify-content: space-between; gap: var(--space-2); }
-/* The card's foot is the drink card's (spec §1.1, §3): Edit is the batch card's pill with its black circle, placed
-   by the primitive at the card's bottom-left inside the --batch-pill-foot band; Delete is a text action centred on
-   the pill's height at the card's right inset. DOM order (Edit, then Delete) is the focus order. */
-.profile-card-delete { position: absolute; right: var(--batch-card-inset-x); bottom: 0; margin-bottom: calc(var(--batch-pill-inset-bottom) + (var(--batch-pill-reserve) - var(--button-height)) / 2); }
+/* The card's foot is the batch card's: the glass "Swipe to edit" pill off the left edge, clipped by the outline, in
+   the --profile-card-foot band. Duplicate and Delete live in the profile editor's action bar. */
 .profile-list .empty-state { grid-column: 1 / -1; --fill: var(--colour-background); }
 .profile-editor-shell {
   --editor-bg: var(--colour-background);
@@ -1212,7 +1206,6 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
 .profile-editor-eyebrow, .profile-editor-kicker { display: block; margin-bottom: var(--space-2); }
 .profile-editor-status { display: inline-flex; align-items: center; gap: var(--space-2); border-radius: var(--radius-control); background: var(--editor-warm); padding: var(--space-2) var(--space-3); }
 .profile-editor-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--editor-fg); }
-.profile-editor-grid { display: grid; align-items: start; gap: var(--space-6); grid-template-columns: minmax(0, 1fr) 260px; }
 .profile-editor-form { min-width: 0; }
 .profile-editor-section { margin-bottom: var(--space-6); padding: var(--card-padding); --fill: var(--editor-surface); }
 .profile-editor-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-6); }
@@ -1229,10 +1222,15 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
 .profile-editor-suffix i { position: absolute; top: 50%; right: var(--space-4); transform: translateY(-50%); pointer-events: none; font-style: normal; }
 .profile-editor-check-row { display: grid; align-items: end; gap: var(--space-3); grid-template-columns: minmax(0, 1fr) 88px auto var(--target-min); padding-block: var(--space-4); border-top: 1px solid var(--editor-border); }
 .profile-editor-check-unit { align-self: center; }
-.profile-editor-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-6); padding-bottom: var(--space-6); }
+.profile-editor-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-6); padding-bottom: var(--space-6); }
 .profile-editor-actions > div { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+/* Duplicate and Delete (saved profiles only) sit at the bar's start, Cancel and Save at its end. */
+.profile-editor-manage { margin-right: auto; }
 .profile-editor-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
-.profile-editor-aside { display: grid; gap: var(--space-6); }
+/* One editor section shows at a time (the Profile sections row); hidden ones stay mounted for Save. */
+.profile-editor-tabs { margin-bottom: var(--space-6); }
+.profile-editor-form [data-section][hidden] { display: none; }
+.profile-editor-about { display: grid; gap: var(--space-6); margin-bottom: var(--space-6); }
 .profile-editor-card { padding: var(--card-padding); --fill: var(--editor-warm); }
 .profile-editor-card > p { margin-top: var(--space-3); }
 .profile-editor-meta { display: grid; gap: var(--space-3); margin-top: var(--space-6); }
@@ -1365,7 +1363,7 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
   .navigation button[aria-current="page"] .nav-mark { background: none; }
   .design-date-chip { display: none; }
   .profile-list { grid-template-columns: minmax(0, 1fr); }
-  .profile-editor-grid, .calendar-layout { grid-template-columns: minmax(0, 1fr); }
+  .calendar-layout { grid-template-columns: minmax(0, 1fr); }
   .profile-editor-check-row { grid-template-columns: minmax(0, 1fr) 88px auto var(--target-min); }
 }
 
@@ -1448,7 +1446,7 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
      Order only: the DOM and every wider layout keep settings first, so focus order and desktop are unchanged. */
   .design-topbar .batch-fab { flex: 1; min-width: 0; order: -1; }
   .profile-list { grid-template-columns: minmax(0, 1fr); }
-  .profile-card { grid-template-columns: minmax(0, 1.2fr) minmax(80px, 0.8fr); padding: var(--space-4) var(--space-4) var(--batch-pill-foot); }
+  .profile-card { grid-template-columns: minmax(0, 1.2fr) minmax(80px, 0.8fr); padding: var(--space-4) var(--space-4) var(--profile-card-foot); }
   .profile-overview-intro { grid-template-columns: minmax(0, 1fr); }
   .design-profile-visual { height: auto; min-height: 240px; }
   .design-profile-visual img { min-height: 240px; padding: var(--space-8) 0 var(--space-12); }
@@ -1466,6 +1464,8 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
   .profile-editor-status { justify-self: start; }
   .profile-editor-actions, .profile-editor-actions > div { flex-direction: column; align-items: stretch; width: 100%; }
   .profile-editor-actions > .profile-editor-text-button { order: 1; }
+  .profile-editor-actions > .profile-editor-manage { order: 2; flex-direction: row; margin-right: 0; }
+  .profile-editor-manage > button { flex: 1; }
   .profile-editor-shell .navigation { display: none; }
   .setting-row { align-items: stretch; flex-direction: column; }
   .setting-body { min-width: 0; }
@@ -1587,7 +1587,7 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  button:hover, button:active, .design-batch-card:hover img, .design-batch-card:hover .design-batch-circle, .profile-card:hover img { transform: none !important; }
+  button:hover, button:active, .design-batch-card:hover img, .design-batch-card:hover .design-batch-circle, .profile-card:hover :is(img, .design-batch-circle) { transform: none !important; }
 }
 
 /* Fixed profile calculations (ADR 0002): a result is a small card read amount first, then what it is, what to do
@@ -1601,9 +1601,6 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
 .calculation-list { display: grid; gap: var(--space-2); margin: 0; padding-left: var(--space-6); overflow-wrap: anywhere; }
 .batch-components-shell .calculation-card { margin-top: var(--space-3); }
 .starter-profile-settings > button { justify-self: start; }
-/* Duplicate stacks directly above Delete at the card's right inset: beside the Edit pill there is room for one word,
-   not two. It keeps the minimum target height; DOM order (Edit, Duplicate, Delete) follows the reading order. */
-.profile-card-duplicate { position: absolute; right: var(--batch-card-inset-x); bottom: 0; min-height: var(--target-min); margin-bottom: calc(var(--batch-pill-inset-bottom) + (var(--batch-pill-reserve) - var(--button-height)) / 2 + var(--button-height)); }
 
 /* PWA update toast: floats above the phone nav and the safe area; glass fill like the nav capsule. */
 .update-prompt { position: fixed; left: 50%; bottom: calc(var(--nav-height) + var(--safe-bottom) + var(--space-6)); transform: translateX(-50%); z-index: 60; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3) var(--space-4); width: max-content; max-width: calc(100% - 32px); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-6); border-radius: var(--radius-control); color: var(--ink); color-scheme: dark; }
