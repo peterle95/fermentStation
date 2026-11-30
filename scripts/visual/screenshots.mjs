@@ -54,7 +54,8 @@ const surfaces = [
   { name: "checks", description: "Checks view", steps: [...navigateTo("checks"), { waitFor: ".design-checks-view" }] },
   { name: "calendar", description: "Calendar", steps: [...navigateTo("calendar"), { waitFor: ".calendar-screen" }] },
   { name: "profiles", description: "Fermentation profiles", steps: [...navigateTo("profiles"), { waitFor: ".profiles-screen .profile-card" }] },
-  { name: "profile-editor", description: "Profile editor (Kimchi)", steps: [...navigateTo("profiles"), { tap: 'button[aria-label="Edit Kimchi"]' }, { waitFor: ".app-shell.profile-editor-shell" }] },
+  { name: "profile-editor", description: "Profile editor (Kimchi)", steps: [...navigateTo("profiles"), { swipe: '.design-batch-swipe[aria-label="Edit Kimchi"]' }, { waitFor: ".app-shell.profile-editor-shell" }] },
+  { name: "profile-editor-checks", description: "Profile editor (Kimchi), Checks section", steps: [...navigateTo("profiles"), { swipe: '.design-batch-swipe[aria-label="Edit Kimchi"]' }, { waitFor: ".app-shell.profile-editor-shell" }, { tap: '.profile-editor-tabs [role="radio"][aria-label="Checks"]' }, { waitFor: '.profile-editor-section[data-section="checks"]:not([hidden])' }] },
   { name: "batch-creation", description: "Start a batch dialog", steps: [{ tap: ".design-topbar .batch-fab" }, { waitFor: "dialog.station-dialog[open]" }] },
   { name: "settings", description: "Settings", steps: [{ tap: '.design-topbar button[aria-label="Settings"]' }, { waitFor: ".settings-screen" }] },
   { name: "first-run", description: "Empty first-run state (no saved data)", scenario: "empty", steps: [{ waitFor: ".design-dashboard" }] },
@@ -63,7 +64,8 @@ const surfaces = [
   { name: "batch-picker", description: "Choose a batch sheet from an upcoming-strip day with several batches", steps: [...navigateTo("checks"), { waitFor: '.upcoming-strip button[aria-haspopup="dialog"]' }, { tap: '.upcoming-strip button[aria-haspopup="dialog"]' }, { waitFor: "dialog.upcoming-batch-picker[open]" }] },
   { name: "profile-overview", description: "Profile overview dialog (Kimchi)", steps: [...navigateTo("profiles"), { tap: 'button[aria-label="View Kimchi guidance"]' }, { waitFor: "dialog.station-dialog[open]" }] },
   { name: "batch-dates", description: `Batch dates dialog (${detailBatch})`, steps: [...openDetail, { tap: '.design-detail button[aria-label="View batch dates"]' }, { waitFor: "dialog.station-dialog[open]" }] },
-  { name: "profile-inputs", description: `Profile inputs dialog (${detailBatch})`, steps: [...openDetail, { tap: '.design-detail [role="tab"][data-tab="recipe"]' }, { tap: ".design-detail .design-input-summary .design-quiet" }, { waitFor: "dialog.station-dialog[open]" }] },
+  // 2026-11-28: the Profile inputs dialog is gone; the Recipe tab edits the measurements in place.
+  { name: "batch-recipe", description: `Recipe tab with its measurements (${detailBatch})`, steps: [...openDetail, { tap: '.design-detail [role="tab"][data-tab="recipe"]' }, { waitFor: ".design-detail .recipe-measures" }] },
   { name: "station-info", description: "Station information dialog", steps: [{ waitFor: ".design-batch-card" }, { tap: ".design-account, .station-identity, .app-menu .sm-logo-button" }, { waitFor: "dialog.station-dialog[open]" }] },
   // 2026-11-14: the desktop StaggeredMenu open, with full motion, captured once its GSAP animation has settled.
   { name: "menu-open", description: "Desktop StaggeredMenu open, after its animation settled", viewports: desktopViewports, motion: true, steps: [{ waitFor: ".design-batch-card" }, { tap: ".app-menu .sm-toggle" }, { waitFor: ".app-menu[data-open] .sm-socials-link" }, { waitForStill: ".app-menu" }] },

@@ -344,7 +344,7 @@ describe("bowed outline primitive (docs/design/swipe-component-spec.md §2)", ()
     "profile-editor-head", "calendar-panel", "settings-card", "batch-component-card", "summary-row", "small-card",
     // Ticket 12: the former rounded rectangles.
     "app-loading", "empty-state", "ios-install-guide", "design-tip", "design-input-summary", "next-action", "wb-panel",
-    "batch-tools-danger", "profile-overview-intro", "start-batch-basics", "start-profile-summary", "profile-editor-card",
+    "batch-tools-danger", "profile-overview-intro", "start-batch-basics", "profile-editor-card",
     // Ticket 13: the inline observation logger's card (bowed only while inline).
     "activity-logger-card",
     // Variant B batch details (prototypes/batch_details): the due check, the pH card and the two mini readings.
@@ -883,7 +883,7 @@ describe("sheet and field on black (swipe-rework-log.md, ticket 5; spec §1.7, g
 
   it("keeps pastel boxes and pressed chips inside the sheet readable with ink", () => {
     const membership = inkMembership();
-    for (const selector of [".profile-overview-intro", ".start-batch-basics", ".start-profile-summary", '.station-dialog .quick-log-types button[aria-pressed="true"]']) {
+    for (const selector of [".profile-overview-intro", ".start-batch-basics", '.station-dialog .quick-log-types button[aria-pressed="true"]']) {
       expect(membership.get(selector), selector).toBe("fill");
     }
     expect(rule('.station-dialog .quick-log-types button[aria-pressed="true"]')).toContain("background: var(--colour-action)");
@@ -1018,7 +1018,7 @@ describe("batch card anatomy and the card's primary action (swipe-rework-log.md,
   it("defines each part once, from tokens only", () => {
     const owned = rules().filter((entry) => anatomy.test(entry.selector) && !entry.declarations.some(([property]) => property === "--ink") && !/font-size/.test(entry.declarations.map(([p]) => p).join()));
     const selectors = owned.map((entry) => entry.selector);
-    for (const selector of [".design-batch-card", ".design-batch-pill", ".design-batch-go", ".design-batch-photo", ".design-batch-photo img", ".card-action", ".design-empty-card"]) {
+    for (const selector of [".design-batch-card", ".design-batch-photo", ".design-batch-photo img", ".card-action", ".design-empty-card"]) {
       expect(selectors.filter((entry) => entry === selector), selector).toHaveLength(1);
     }
     // No literal length in the anatomy, apart from whole-box percentages and the jar glyph's existing size.
@@ -1049,19 +1049,11 @@ describe("batch card anatomy and the card's primary action (swipe-rework-log.md,
     expect(rule(".design-batch-circle")).toContain("z-index: 1");
     // The pill's foot (22 + 72) stays below the progress block's foot, so the pill never covers the bar.
     expect(px("--batch-swipe-bottom") + px("--batch-swipe-height")).toBeLessThan(px("--batch-progress-foot"));
-    expect(rule(".design-batch-card > .design-batch-clip")).toContain("pointer-events: none");
+    expect(rule(":is(.design-batch-card, .profile-card) > .design-batch-clip")).toContain("pointer-events: none");
     expect(rule(".design-batch-words")).toContain("opacity: calc(1 - var(--swipe-progress, 0))");
     expect(rule(".design-batch-circle")).toContain("translate: var(--swipe-x, 0) 0");
     // The detail photo keeps the status chip; the card does not.
     expect(rule(".design-detail-photo .status")).toContain("min-height: var(--batch-chip-height)");
-    const pill = rule(".design-batch-pill");
-    for (const declaration of [
-      "position: absolute", "left: var(--batch-pill-inset-x)", "bottom: 0", "margin-bottom: var(--batch-pill-inset-bottom)", "width: var(--batch-pill-width)",
-      "aspect-ratio: var(--batch-pill-ratio)", "padding: 0 calc(var(--batch-pill-circle) + var(--space-3)) 0 var(--batch-pill-text)",
-      "border: var(--stroke-width) solid var(--colour-hairline)", "border-radius: var(--radius-control)", "background: var(--colour-background)",
-    ]) expect(pill).toContain(declaration);
-    const go = rule(".design-batch-go");
-    for (const declaration of ["position: absolute", "top: var(--batch-go-inset-y)", "bottom: var(--batch-go-inset-y)", "right: var(--batch-go-inset-x)", "aspect-ratio: 1", "border-radius: 50%", "background: var(--colour-surface-inverse)"]) expect(go).toContain(declaration);
     const image = rule(".design-batch-photo img");
     for (const declaration of ["left: var(--batch-photo-left)", "width: var(--batch-photo-width)", "padding-top: var(--batch-title-band)", "object-fit: contain", "object-position: center bottom"]) expect(image).toContain(declaration);
     const action = rule(".card-action");
@@ -1084,14 +1076,10 @@ describe("batch card anatomy and the card's primary action (swipe-rework-log.md,
   it("pairs a Bold and a Regular 28 px line in the pill and keeps the title pair's roles", () => {
     const roleOf = (selector: string) => rules().find((entry) => entry.selectors.includes(selector) && new Map(entry.declarations).has("font-size"))
       ?.declarations.find(([property]) => property === "font-size")?.[1].match(/^var\(--type-([\w-]+)\)$/)?.[1];
-    expect(roleOf(".design-batch-bottom strong")).toBe("subheading");
-    expect(roleOf(".design-batch-bottom > span")).toBe("row");
     expect(tokens().get("--type-subheading")).toBe(tokens().get("--type-row"));
     expect(roleOf(".design-batch-copy h3")).toBe("title");
     expect(roleOf(".design-empty-card > p:first-child")).toBe("title");
     const membership = inkMembership();
-    expect(membership.get(".design-batch-pill")).toBe("fill");
-    expect(membership.get(".design-batch-go")).toBe("ground");
     expect(membership.get(".design-empty-card")).toBe("fill");
     expect(membership.get(".design-batch-circle")).toBe("ground");
     expect(roleOf(".design-batch-words strong")).toBe("subheading");
@@ -1101,23 +1089,28 @@ describe("batch card anatomy and the card's primary action (swipe-rework-log.md,
 
   it("builds the card from title pair, progress, photo and swipe pill (no chips), and keeps the pill its one button", () => {
     const card = component("CompactBatchCard");
-    expect(card.match(/<button\b/g)).toHaveLength(1);
+    const pill = component("SwipePill");
+    expect(card.match(/<button\b/g)).toBeNull();
+    expect(pill.match(/<button\b/g)).toHaveLength(1);
     // The card is an article, not a button, and has no click handler: only a swipe (or the pill's keyboard activation) opens it.
     expect(card).toContain('<article className={`design-batch-card bowed');
     expect(card.slice(card.indexOf("<article"), card.indexOf('<div className="design-batch-copy">'))).not.toContain("onClick");
-    expect(card).toContain("if (event.detail === 0 || !pressed.current) onOpen(batch.id);");
-    expect(card).toContain("aria-pressed={selected}");
+    expect(pill).toContain("if (event.detail === 0 || !pointerPressed.current) onOpen();");
+    expect(card).toContain('<SwipePill label={`Open ${batch.name}`} hint="Swipe" action="for more" pressed={selected} onOpen={() => onOpen(batch.id)} />');
     // User 2026-11-24: no chips on the card; the pill's circle sits at its left end, the words to its right.
     expect(card).not.toContain("design-batch-chip");
     expect(card).not.toContain("<span className={`status");
     // Slide to unlock: the pill (not the card) takes the drag, and only a release at 90 % of the circle's travel opens.
     expect(app).toContain("const swipeOpenShare = 0.9;");
     expect(card.slice(card.indexOf("<article"), card.indexOf('<div className="design-batch-copy">'))).not.toContain("onPointer");
-    const order = ["<h3>", 'className="design-batch-profile"', 'className="design-batch-progress"', "<BatchPhoto", 'className="design-batch-clip bowed-media"', 'className="design-batch-swipe glass"', "onPointerDown=", 'className="design-batch-circle"', 'className="design-batch-words"'];
+    const order = ["<h3>", 'className="design-batch-profile"', 'className="design-batch-progress"', "<BatchPhoto", "<SwipePill"];
     const positions = order.map((part) => card.indexOf(part));
+    const pillOrder = ['className="design-batch-clip bowed-media"', 'className={`design-batch-swipe glass', "onPointerDown=", 'className="design-batch-circle"', 'className="design-batch-words"'];
+    const pillPositions = pillOrder.map((part) => pill.indexOf(part));
+    expect(pillPositions.every((position) => position >= 0), pillOrder.filter((_, index) => pillPositions[index] < 0).join()).toBe(true);
+    expect([...pillPositions].sort((a, b) => a - b)).toEqual(pillPositions);
     expect(positions.every((position) => position >= 0), order.filter((_, index) => positions[index] < 0).join()).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-    expect(card).toContain('aria-label={`Open ${batch.name}`}');
     // Ticket 13: the title is clamped to the two lines its band holds, so a long name cannot grow the card at 320.
     const title = rule(".design-batch-copy h3");
     for (const declaration of ["-webkit-line-clamp: var(--batch-title-lines)", "line-clamp: var(--batch-title-lines)", "overflow: hidden", "padding-block: var(--batch-title-overhang)", "margin-block: calc(-1 * var(--batch-title-overhang))"]) expect(title).toContain(declaration);
@@ -1572,32 +1565,29 @@ describe("profile card foot and fields on white (ticket 16; spec §1.1, §3 prof
     return app.slice(start, app.indexOf("</article>", start));
   };
 
-  it("ends the profile card in the batch card's pill (Edit) and a text action (Delete), in that focus order", () => {
+  it("ends the profile card in the batch card's swipe pill (Edit) and keeps Duplicate and Delete in the editor", () => {
     const markup = card();
-    const edit = markup.indexOf('<button aria-label={`Edit ${profile.name}`} className="design-batch-pill"');
-    const go = markup.indexOf('<span className="design-batch-go" aria-hidden="true"><DesignIcon name="back" /></span></button>');
-    const remove = markup.indexOf('<button aria-label={`Delete ${profile.name}`} className="design-quiet profile-card-delete"');
-    expect([edit, go, remove].every((position) => position >= 0)).toBe(true);
-    expect(edit).toBeLessThan(go);
-    expect(go).toBeLessThan(remove);
-    expect(markup).toContain('<span className="design-batch-bottom"><strong>Edit</strong><span>profile</span></span>');
-    // The old white capsule and its black / outlined buttons are gone; no second pill primitive appears.
+    expect(markup).toContain('<SwipePill label={`Edit ${profile.name}`} hint="Swipe" action="to edit"');
+    expect(markup).not.toMatch(/Duplicate|Delete/);
+    // The old white capsule, the white tap pill and the free-floating text actions are gone.
     expect(app).not.toContain("profile-card-actions");
     expect(styles).not.toContain("profile-card-actions");
-    expect(rules().filter((entry) => entry.selector === ".design-batch-pill")).toHaveLength(1);
-    // The card keeps the batch card's foot band for the pill at every width.
-    expect(rule(".profile-card")).toContain("padding: var(--card-padding) var(--card-padding) var(--batch-pill-foot)");
-    expect(styles).toContain(".profile-card { grid-template-columns: minmax(0, 1.2fr) minmax(80px, 0.8fr); padding: var(--space-4) var(--space-4) var(--batch-pill-foot); }");
-    const remover = rule(".profile-card-delete");
-    for (const declaration of ["position: absolute", "right: var(--batch-card-inset-x)", "bottom: 0", "margin-bottom: calc(var(--batch-pill-inset-bottom) + (var(--batch-pill-reserve) - var(--button-height)) / 2)"]) {
-      expect(remover).toContain(declaration);
-    }
-    expect(rule(".design-batch-pill")).toContain("text-align: start");
-    // Ink: black on the pastel card and the white pill; white glyph in the black circle.
+    expect(styles).not.toContain(".design-batch-pill");
+    expect(styles).not.toMatch(/profile-card-(?:duplicate|delete)/);
+    // Duplicate and Delete are buttons in the editor's action bar, before Cancel and Save.
+    const actions = app.slice(app.indexOf('<div className="profile-editor-actions">'));
+    const order = ['className="profile-editor-manage"', 'aria-label={`Duplicate ${editing.name}`} className="profile-editor-button"', 'aria-label={`Delete ${editing.name}`} className="profile-editor-button"', 'aria-label="Cancel"', 'type="submit">Save profile'];
+    const positions = order.map((part) => actions.indexOf(part));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    // The card keeps a foot band tall enough for the swipe pill at every width.
+    expect(styles).toContain("--profile-card-foot: calc(var(--batch-swipe-bottom) + var(--batch-swipe-height) + var(--space-3));");
+    expect(rule(".profile-card")).toContain("padding: var(--card-padding) var(--card-padding) var(--profile-card-foot)");
+    expect(styles).toContain(".profile-card { grid-template-columns: minmax(0, 1.2fr) minmax(80px, 0.8fr); padding: var(--space-4) var(--space-4) var(--profile-card-foot); }");
+    expect(rule(":is(.design-batch-card, .profile-card) > .design-batch-clip")).toContain("z-index: 4");
     const membership = inkMembership();
     expect(membership.get(".profile-card")).toBe("fill");
-    expect(membership.get(".design-batch-pill")).toBe("fill");
-    expect(membership.get(".design-batch-go")).toBe("ground");
+    expect(membership.get(".design-batch-circle")).toBe("ground");
   });
 
   it("fills fields on white with the row token, no border, and keeps the shared black focus ring", () => {
@@ -1789,20 +1779,21 @@ describe("last small boxes on board primitives, one-line sidebar label, selected
     for (const selector of [".design-skip-link", "kbd"]) expect(rule(selector), selector).toContain("border-radius: var(--radius-control)");
   });
 
-  it("makes the measurement tiles, formula rows and legacy formulas small cards", () => {
+  it("makes the measurement tiles small cards", () => {
     expect(app).toContain('<div className={`meas small-card bowed${phOutsideZone ? " meas-alert" : ""}`}>');
     expect(app).toContain('<div className={`meas small-card bowed${temperatureAlert}`}>');
     expect(app).toContain('" meas-cool small-card-blue"');
-    expect(app).toContain('return <div className="meas small-card bowed" key={calculation.name}>');
+    // The calculated amounts moved to the Recipe; Key measurements has no calculation tiles.
+    expect(app).not.toContain('className="meas small-card bowed" key={calculation.name}');
     expect(app).not.toMatch(/className="meas"/);
     expect(rule(".meas-alert")).toBe(" --fill: var(--colour-surface); ");
     expect(rules().some((entry) => entry.selectors.some((selector) => /^\.meas(?:-cool)?$/.test(selector)))).toBe(false);
     expect(rule(".meas-grid")).toContain("gap: var(--small-card-spacing)");
-    expect(app).toContain('<div className="legacy-formula small-card bowed" key={row.id}>');
-    expect(app).toContain('<div className="profile-editor-formula-row small-card bowed" key={row.id}>');
-    expect(rule(".profile-editor-formula-row")).toBe(" grid-template-columns: repeat(2, minmax(0, 1fr)); ");
-    // Only its type role names .legacy-formula now; the small card paints it.
-    for (const entry of rules()) if (entry.selectors.includes(".legacy-formula")) for (const [property] of entry.declarations) expect(property).not.toMatch(/^(?:background|border|padding|display)/);
+    expect(app).toContain('className={`calculation-card small-card bowed${amount === null ? " calculation-card-empty" : ""}`}');
+    // The formula builder is gone: no rule styles its rows or legacy formulas any more.
+    expect(rules().some((entry) => entry.selectors.some((selector) => /legacy-formula|profile-editor-formula-row/.test(selector)))).toBe(false);
+    // The small card paints the result card; its own rules only lay it out.
+    for (const entry of rules()) if (entry.selectors.includes(".calculation-card")) for (const [property] of entry.declarations) expect(property).not.toMatch(/^(?:background|border)/);
   });
 
   it("frames photos in bowed boxes and puts the detail status on the glass chip", () => {
