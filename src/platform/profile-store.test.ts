@@ -72,3 +72,23 @@ describe("profile store", () => {
     expect(loadedCustom).toMatchObject({ inputs: [], calculations: [] });
   });
 });
+
+describe("profile store after an app update", () => {
+  const load = (state: unknown) => createProfileStore({ getItem: () => JSON.stringify(state), setItem: () => undefined }).load();
+
+  it("keeps profiles saved with the old formula amounts and drops only those amounts", () => {
+    const custom = { ...createProfileState().profiles[0], id: "my-kraut", name: "My kraut", calculations: [{ name: "Salt", formula: "weight * 0.02", unit: "g" }] };
+    const starter = { ...createProfileState().profiles[0], calculations: [{ name: "Sugar", formula: "water * 70", unit: "g" }] };
+
+    const loaded = load({ profiles: [custom, starter] });
+
+    expect(loaded?.profiles.map(({ id }) => id)).toEqual(["my-kraut", starter.id]);
+    expect(loaded?.profiles[0].calculations).toEqual([]);
+    expect(loaded?.profiles[1].calculations).toEqual(createProfileState().profiles[0].calculations);
+  });
+
+  it("drops a single unreadable profile and keeps the rest", () => {
+    const good = createProfileState().profiles[1];
+    expect(load({ profiles: [{ id: "broken" }, good] })?.profiles.map(({ id }) => id)).toEqual([good.id]);
+  });
+});

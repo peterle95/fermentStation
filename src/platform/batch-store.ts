@@ -5,7 +5,7 @@ import {
   type BatchState,
   type TimelineEntry,
 } from "../domain/batches";
-import { normalizeProfile, normalizeProfileChecks, type ProfileRecord } from "../domain/profiles";
+import { isProfileCalculation, normalizeProfile, normalizeProfileChecks, type ProfileRecord } from "../domain/profiles";
 
 export interface BatchStore {
   load(): BatchState | null;
@@ -47,10 +47,7 @@ function isBatch(value: unknown): value is Batch {
     (batch.calculationValues === undefined || typeof batch.calculationValues === "object") &&
     (batch.checks === undefined || Array.isArray(batch.checks) && batch.checks.every(isBatchCheck)) &&
     (batch.checksPausedAt === undefined || typeof batch.checksPausedAt === "string") &&
-    Array.isArray(timeline) && timeline.every(isTimelineEntry) &&
-    Array.isArray(timelineTrash) && timelineTrash.every(
-      (entry) => isTimelineEntry(entry) && typeof (entry as Record<string, unknown>).deletedAt === "number",
-    )
+    Array.isArray(timeline) && Array.isArray(timelineTrash)
   );
 }
 
@@ -72,13 +69,7 @@ function isProfileDetails(profile: Record<string, unknown>): boolean {
     if (!input || typeof input !== "object") return false;
     const value = input as Record<string, unknown>;
     return typeof value.name === "string" && ["g", "kg", "ml", "l"].includes(String(value.unit));
-  }) && Array.isArray(calculations) && calculations.every((calculation) => {
-    if (!calculation || typeof calculation !== "object") return false;
-    const value = calculation as Record<string, unknown>;
-    return ["name", "input", "instruction", "reason"].every((key) => typeof value[key] === "string") &&
-      ["amount", "per"].every((key) => typeof value[key] === "number") &&
-      ["g", "kg", "ml", "l"].includes(String(value.unit));
-  }) && Array.isArray(checks) && checks.every((check) => {
+  }) && Array.isArray(calculations) && Array.isArray(checks) && checks.every((check) => {
     if (!check || typeof check !== "object") return false;
     const value = check as Record<string, unknown>;
     return typeof value.name === "string" && typeof value.intervalDays === "number";
@@ -113,11 +104,15 @@ function isTimelineEntry(value: unknown): value is TimelineEntry {
   return (entry.kind === "note" || entry.kind === "measurement") && typeof entry.text === "string";
 }
 
+function isTrashedTimelineEntry(entry: unknown): entry is TimelineEntry & { deletedAt: number } {
+  return isTimelineEntry(entry) && typeof (entry as unknown as Record<string, unknown>).deletedAt === "number";
+}
+
 function normalizeBatch(batch: Batch): Batch {
   const profileSnapshot = {
     ...normalizeProfile(batch.profileSnapshot as ProfileRecord),
     inputs: batch.profileSnapshot.inputs ?? [],
-    calculations: batch.profileSnapshot.calculations ?? [],
+    calculations: (batch.profileSnapshot.calculations ?? []).filter(isProfileCalculation),
     checks: normalizeProfileChecks(batch.profileSnapshot.checks ?? [], `profile-check-${batch.profileSnapshot.id}`),
     phZones: batch.profileSnapshot.phZones ?? [],
   };
@@ -125,8 +120,9 @@ function normalizeBatch(batch: Batch): Batch {
     ...batch,
     notificationsMuted: batch.notificationsMuted ?? false,
     profileSnapshot,
-    timeline: batch.timeline ?? [],
-    timelineTrash: batch.timelineTrash ?? [],
+    // A single unreadable entry is dropped rather than hiding the whole batch.
+    timeline: (batch.timeline ?? []).filter(isTimelineEntry),
+    timelineTrash: (batch.timelineTrash ?? []).filter(isTrashedTimelineEntry),
     inputValues: batch.inputValues ?? Object.fromEntries(
       profileSnapshot.inputs.map((input) => [input.name, undefined]),
     ),
@@ -175,18 +171,19 @@ export function createBatchStore(storage: KeyValueStore): BatchStore {
   };
 }
 
+/**
+ * Reads stored batches, dropping any single batch that cannot be read instead of rejecting them all
+ * (user, 2026-11-30: an update must never make the batch list look empty).
+ */
 export function parseBatchState(state: unknown): BatchState | null {
   if (!state || typeof state !== "object") return null;
   const candidate = state as BatchState;
-  return Array.isArray(candidate.batches) && candidate.batches.every(isBatch) &&
-    Array.isArray(candidate.trash) && candidate.trash.every(
-      (batch) => isBatch(batch) && typeof batch.deletedAt === "number",
-    )
-    ? {
-        batches: candidate.batches.map(normalizeBatch),
-        trash: candidate.trash.map((batch) => ({ ...normalizeBatch(batch), deletedAt: batch.deletedAt })),
-      }
-    : null;
+  if (!Array.isArray(candidate.batches) || !Array.isArray(candidate.trash)) return null;
+  return {
+    batches: candidate.batches.filter(isBatch).map(normalizeBatch),
+    trash: candidate.trash.filter((batch) => isBatch(batch) && typeof batch.deletedAt === "number")
+      .map((batch) => ({ ...normalizeBatch(batch), deletedAt: batch.deletedAt })),
+  };
 }
 
 export const browserBatchStore: BatchStore = {

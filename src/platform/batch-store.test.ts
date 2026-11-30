@@ -124,3 +124,23 @@ describe("batch store", () => {
     expect(store.load()?.batches[0].profileSnapshot.guidance).toEqual(batch.profileSnapshot.guidance);
   });
 });
+
+describe("batch store after an app update", () => {
+  const load = (state: unknown) => createBatchStore({ getItem: () => JSON.stringify(state), setItem: () => undefined }).load();
+  const profile = createProfileState().profiles[0];
+
+  it("keeps batches whose profile snapshot has the old formula amounts", () => {
+    const old = { ...createBatch(profile, { id: "old", startDate: "2026-08-08" }), profileSnapshot: { ...profile, calculations: [{ name: "Salt", formula: "weight * 0.02", unit: "g" }] } };
+    const loaded = load({ batches: [old], trash: [] });
+    expect(loaded?.batches.map(({ id }) => id)).toEqual(["old"]);
+    expect(loaded?.batches[0].profileSnapshot.calculations).toEqual([]);
+  });
+
+  it("drops a single unreadable batch or timeline entry and keeps the rest", () => {
+    const kept = addTimelineEntry(createBatch(profile, { id: "kept", startDate: "2026-08-08" }), { id: "n", date: "2026-08-09", kind: "note", text: "Bubbly" });
+    const withBadEntry = { ...kept, timeline: [...kept.timeline, { id: "bad", date: "2026-08-09", kind: "mystery" }] };
+    const loaded = load({ batches: [{ id: "broken" }, withBadEntry], trash: [] });
+    expect(loaded?.batches.map(({ id }) => id)).toEqual(["kept"]);
+    expect(loaded?.batches[0].timeline).toEqual(kept.timeline);
+  });
+});

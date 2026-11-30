@@ -488,8 +488,11 @@ export function App() {
     !isNativePlatform() && !isTauri() && typeof indexedDB !== "undefined" ? "loading" : "fallback",
   );
   const [webReady, setWebReady] = useState(webStorage.current !== "loading");
-  const [webStorageError, setWebStorageError] = useState(!isNativePlatform() && !isTauri() && typeof indexedDB === "undefined");
+  // Storage trouble is retried quietly; the user only sees a calm status line, never export instructions
+  // (user, 2026-11-30). Saving stays off while the stored data cannot be read, so nothing is overwritten.
+  const [webStorageError, setWebStorageError] = useState(false);
   const [webRetry, setWebRetry] = useState(0);
+  const webSaveFailures = useRef(0);
   const [webLoadRetry, setWebLoadRetry] = useState(0);
   const [showIosGuide, setShowIosGuide] = useState(() => {
     let dismissed = false;
@@ -576,6 +579,7 @@ export function App() {
       if (stored?.batchState) setBatchState(updateBatchDates(discardExpiredBatches(stored.batchState, Date.now())));
       if (stored) browserHadData.current = true;
       webStorage.current = "indexeddb";
+      setWebStorageError(false);
     }).catch(() => {
       if (!active) return;
       webStorage.current = "failed";
@@ -584,20 +588,35 @@ export function App() {
     return () => { active = false; };
   }, [webLoadRetry]);
 
-  function retryWebLoad() {
-    webStorage.current = "loading";
-    setWebReady(false);
-    setWebStorageError(false);
-    setWebLoadRetry((value) => value + 1);
-  }
+  // While the stored data cannot be read, try again with a growing pause and whenever the app comes back.
+  useEffect(() => {
+    if (!webStorageError || webStorage.current !== "failed") return;
+    const retry = () => {
+      if (webStorage.current !== "failed") return;
+      webStorage.current = "loading";
+      setWebLoadRetry((value) => value + 1);
+    };
+    const timer = window.setTimeout(retry, Math.min(30_000, 2_000 * 2 ** Math.min(webLoadRetry, 4)));
+    const onVisible = () => { if (document.visibilityState === "visible") retry(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
+  }, [webStorageError, webLoadRetry]);
 
   useEffect(() => {
     if (!webReady || webStorage.current !== "indexeddb") return;
     let active = true;
+    let timer: number | undefined;
     void saveWebState({ shell, profileState, batchState }).then(() => {
+      webSaveFailures.current = 0;
       if (active) setWebStorageError(false);
-    }).catch(() => { if (active) setWebStorageError(true); });
-    return () => { active = false; };
+    }).catch(() => {
+      if (!active) return;
+      // Retry the same save quietly; mention it only once it keeps failing.
+      webSaveFailures.current += 1;
+      if (webSaveFailures.current >= 3) setWebStorageError(true);
+      timer = window.setTimeout(() => setWebRetry((value) => value + 1), Math.min(30_000, 1_000 * 2 ** webSaveFailures.current));
+    });
+    return () => { active = false; window.clearTimeout(timer); };
   }, [webReady, shell, profileState, batchState, webRetry]);
 
   useEffect(() => {
@@ -893,13 +912,11 @@ export function App() {
             <button aria-label="Start a batch" className="batch-fab primary-action" onClick={() => showDialog({ kind: "start" })} type="button"><DesignIcon name="plus" /><span>Start a batch</span></button>
           </div>
         </header>
-        {webStorageError && <section role="alert" className="storage-warning">
-          <strong>Changes may not be saved on this device.</strong>{" "}
-          Export a backup from Settings before closing the app.
-          {shell.destination !== "settings" && <button onClick={() => navigate("settings")} type="button">Open backup settings</button>}
-          {webStorage.current === "indexeddb" && <button type="button" onClick={() => setWebRetry((value) => value + 1)}>Retry saving</button>}
-          {webStorage.current === "failed" && <button type="button" onClick={retryWebLoad}>Retry loading</button>}
-        </section>}
+        {webStorageError && <p role="status" className="storage-warning">
+          {webStorage.current === "indexeddb"
+            ? "Couldn't save your latest changes yet. We'll keep trying in the background."
+            : "Couldn't open your saved batches yet. We'll keep trying, and nothing has been deleted."}
+        </p>}
         {shell.destination !== "settings" && ["problem", "conflict", "migration"].includes(storageStatus.state) && <section className="storage-warning" role="alert">
           <strong>{storageStatus.state === "migration" ? "Choose which storage data to keep." : "Shared storage needs attention."}</strong>
           <p>{storageStatus.message}</p><button onClick={() => navigate("settings")} type="button">Review data storage</button>

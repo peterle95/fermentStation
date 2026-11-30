@@ -1,4 +1,5 @@
 import {
+  isProfileCalculation,
   normalizeProfile,
   normalizeProfileChecks,
   withStarterAmounts,
@@ -37,13 +38,7 @@ function isProfile(value: unknown): value is ProfileRecord {
     if (!input || typeof input !== "object") return false;
     const candidate = input as Record<string, unknown>;
     return typeof candidate.name === "string" && ["g", "kg", "ml", "l"].includes(String(candidate.unit));
-  }) && Array.isArray(calculations) && calculations.every((calculation) => {
-    if (!calculation || typeof calculation !== "object") return false;
-    const candidate = calculation as Record<string, unknown>;
-    return ["name", "input", "instruction", "reason"].every((key) => typeof candidate[key] === "string") &&
-      ["amount", "per"].every((key) => typeof candidate[key] === "number") &&
-      ["g", "kg", "ml", "l"].includes(String(candidate.unit));
-  }) &&
+  }) && Array.isArray(calculations) &&
     Array.isArray(checks) && checks.every((check) => {
       if (!check || typeof check !== "object") return false;
       const candidate = check as Record<string, unknown>;
@@ -64,7 +59,7 @@ function normalizeStoredProfile(profile: ProfileRecord): FermentationProfile {
   return withStarterAmounts({
     ...normalizeProfile(profile),
     inputs: profile.inputs ?? [],
-    calculations: profile.calculations ?? [],
+    calculations: (profile.calculations ?? []).filter(isProfileCalculation),
     checks: normalizeProfileChecks(profile.checks ?? [], `profile-check-${profile.id}`),
     phZones: profile.phZones ?? [],
   });
@@ -76,7 +71,7 @@ function isProfileState(value: unknown): value is { profiles: ProfileRecord[] } 
   }
 
   const state = value as { profiles?: unknown };
-  return Array.isArray(state.profiles) && state.profiles.every(isProfile);
+  return Array.isArray(state.profiles);
 }
 
 export function createProfileStore(storage: KeyValueStore): ProfileStore {
@@ -103,10 +98,15 @@ export function createProfileStore(storage: KeyValueStore): ProfileStore {
   };
 }
 
+/**
+ * Reads stored profiles, dropping any single profile that cannot be read instead of rejecting them all
+ * (user, 2026-11-30: an update must never make the whole library look empty). Returns null only when
+ * nothing usable is left, so the caller falls back to the starter profiles.
+ */
 export function parseProfileState(state: unknown): ProfileState | null {
-  return isProfileState(state) ? {
-    profiles: state.profiles.map(normalizeStoredProfile),
-  } : null;
+  if (!isProfileState(state)) return null;
+  const profiles = state.profiles.filter(isProfile);
+  return profiles.length || !state.profiles.length ? { profiles: profiles.map(normalizeStoredProfile) } : null;
 }
 
 export const browserProfileStore: ProfileStore = {

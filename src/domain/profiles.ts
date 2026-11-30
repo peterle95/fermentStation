@@ -200,6 +200,18 @@ export const starterProfileIds: readonly string[] = starterProfiles.map(({ id })
  * Starter calculations are locked, so code is their source of truth: a stored starter profile keeps its editable
  * fields but always takes the current measurement and amounts. Other profiles are returned unchanged.
  */
+/**
+ * Whether a stored calculation has the current shape. Calculations saved before the amounts rework
+ * ({ name, formula, unit }) fail this and are dropped on load, so they never block the rest of the data.
+ */
+export function isProfileCalculation(value: unknown): value is ProfileCalculation {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return ["name", "input", "instruction", "reason"].every((key) => typeof candidate[key] === "string") &&
+    ["amount", "per"].every((key) => typeof candidate[key] === "number") &&
+    ["g", "kg", "ml", "l"].includes(String(candidate.unit));
+}
+
 export function withStarterAmounts(profile: FermentationProfile): FermentationProfile {
   const starter = starterProfiles.find(({ id }) => id === profile.id);
   if (!starter) return profile;

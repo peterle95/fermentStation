@@ -4,7 +4,7 @@ import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { addTimelineEntry, createBatch, createBatchState } from "../domain/batches";
 import { createProfileState } from "../domain/profiles";
 import { createShellState } from "../domain/shell";
-import { loadWebState, saveWebState } from "./web-store";
+import { loadWebState, openDatabase, readWebBackup, saveWebState, SCHEMA_VERSION } from "./web-store";
 
 beforeEach(() => {
   const values = new Map<string, string>();
@@ -32,10 +32,13 @@ describe("web storage", () => {
     expect(await loadWebState()).toEqual({ shell, profileState: profiles, batchState: batches });
   });
 
-  it("leaves invalid legacy data untouched", async () => {
+  it("loads the readable legacy data and leaves an unreadable value untouched", async () => {
+    const shell = createShellState();
+    localStorage.setItem("fermentstation.shell", JSON.stringify(shell));
     localStorage.setItem("fermentstation.batches", "invalid");
-    await expect(loadWebState()).rejects.toThrow("migration stopped");
+    expect(await loadWebState()).toEqual({ shell, profileState: null, batchState: null });
     expect(localStorage.getItem("fermentstation.batches")).toBe("invalid");
+    expect(localStorage.getItem("fermentstation.shell")).toBeNull();
   });
 
   it("migrates custom shell preferences and preserves the install-guide dismissal", async () => {
@@ -117,4 +120,59 @@ describe("web storage", () => {
     await saveWebState({ shell: null, profileState: null, batchState });
     expect((await loadWebState())?.batchState).toEqual(batchState);
   }, 30000);
+
+  describe("after an app update", () => {
+    function putRaw(snapshot: unknown, photos: [string, Blob][] = []) {
+      return new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("fermentstation", 1);
+        open.onupgradeneeded = () => { open.result.createObjectStore("records"); open.result.createObjectStore("photos"); };
+        open.onsuccess = () => {
+          const tx = open.result.transaction(["records", "photos"], "readwrite");
+          tx.objectStore("records").put(snapshot, "snapshot");
+          for (const [key, blob] of photos) tx.objectStore("photos").put(blob, key);
+          tx.oncomplete = () => { open.result.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+    }
+
+    it("loads a snapshot saved before the amounts rework and keeps the old copy as a backup", async () => {
+      const profile = createProfileState().profiles[0];
+      const oldProfile = { ...profile, id: "mine", calculations: [{ name: "Salt", formula: "weight * 0.02", unit: "g" }] };
+      const batch = { ...createBatch(profile, { id: "b", startDate: "2026-08-08" }), profileSnapshot: oldProfile };
+      const old = { shell: createShellState(), profileState: { profiles: [oldProfile] }, batchState: { batches: [batch], trash: [] } };
+      await putRaw(old);
+
+      const loaded = await loadWebState();
+
+      expect(loaded?.batchState?.batches.map(({ id }) => id)).toEqual(["b"]);
+      expect(loaded?.profileState?.profiles.map(({ id }) => id)).toEqual(["mine"]);
+      expect((await readWebBackup("backup-v1"))?.snapshot).toEqual(old);
+      await saveWebState(loaded!);
+      expect((await readWebBackup("backup-v1"))?.snapshot).toEqual(old);
+      expect(SCHEMA_VERSION).toBe(2);
+    });
+
+    it("drops a photo whose file is missing instead of failing the load", async () => {
+      const profile = createProfileState().profiles[0];
+      const note = { id: "n", date: "2026-08-08", kind: "note" as const, text: "Bubbly" };
+      const photo = { id: "p", date: "2026-08-08", kind: "photo", name: "jar.png", mimeType: "image/png", caption: "", photoRef: "gone" };
+      const batch = addTimelineEntry(createBatch(profile, { id: "b", startDate: "2026-08-08" }), note);
+      await putRaw({ version: SCHEMA_VERSION, shell: null, profileState: null, batchState: { batches: [{ ...batch, timeline: [...batch.timeline, photo] }], trash: [] } });
+
+      expect((await loadWebState())?.batchState?.batches[0].timeline).toEqual(batch.timeline);
+    });
+
+    it("retries opening the database before giving up", async () => {
+      const open = vi.spyOn(indexedDB, "open");
+      open.mockImplementationOnce(() => { throw new Error("busy"); });
+      const waits: number[] = [];
+      const db = await openDatabase(3, async (ms) => { waits.push(ms); });
+      db.close();
+      expect(waits).toEqual([250]);
+      open.mockImplementation(() => { throw new Error("busy"); });
+      await expect(openDatabase(3, async () => undefined)).rejects.toThrow("busy");
+      open.mockRestore();
+    });
+  });
 });
