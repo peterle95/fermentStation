@@ -4,25 +4,17 @@ import { Capacitor } from "@capacitor/core";
 import { App } from "./App";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import "./styles.css";
-import { pwaUpdate, shouldRegisterServiceWorker } from "./platform/pwa";
+import { checkForUpdatesOnOpen, reloadIntoNewVersion, shouldRegisterServiceWorker } from "./platform/pwa";
 
-/** Checks for a new version hourly and whenever the app returns to the foreground, like books-to-read. */
-function watchForUpdates(registration: ServiceWorkerRegistration): void {
-  const check = () => void registration.update().catch(() => undefined);
-  setInterval(check, 60 * 60 * 1000);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) check();
-  });
-}
-
+// autoUpdate: a new service worker activates as soon as it downloads (skipWaiting + clientsClaim),
+// then the page reloads into it, or offers the reload when a form has unsaved changes.
 if (shouldRegisterServiceWorker({ native: Capacitor.isNativePlatform() })) {
   void import("virtual:pwa-register").then(({ registerSW }) => {
-    const updateSW = registerSW({
+    registerSW({
       immediate: true,
-      // A new worker installed beside the active one: offer it; updateSW(true) activates it and reloads.
-      onNeedRefresh: () => pwaUpdate.offer(() => updateSW(true)),
+      onNeedReload: () => reloadIntoNewVersion(),
       onRegisteredSW: (_url, registration) => {
-        if (registration) watchForUpdates(registration);
+        if (registration) checkForUpdatesOnOpen(registration);
       },
     });
   }).catch(() => undefined);

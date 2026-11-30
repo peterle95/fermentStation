@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { pwaUpdate } from "../platform/pwa";
 
-/** Floating glass toast offering a waiting app version. "Later" hides it until the next launch. */
+/** Floating glass toast shown when a new version took over while a form had unsaved changes. "Later" hides it; the next launch opens the new version anyway. */
 export function UpdatePrompt() {
   const available = useSyncExternalStore(pwaUpdate.subscribe, pwaUpdate.isAvailable, () => false);
   const [dismissed, setDismissed] = useState(false);

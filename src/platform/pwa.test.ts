@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { pwaManifest, shouldRegisterServiceWorker } from "./pwa";
+import { describe, expect, it, vi } from "vitest";
+import { checkForUpdatesOnOpen, hasUnsavedChanges, pwaManifest, pwaUpdate, REOPEN_AFTER_MS, reloadIntoNewVersion, shouldRegisterServiceWorker } from "./pwa";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -83,5 +83,62 @@ describe("service worker registration", () => {
 
   it("registers on web builds", () => {
     expect(shouldRegisterServiceWorker({ native: false })).toBe(true);
+  });
+});
+
+describe("PWA update on open", () => {
+  function fakeDocument() {
+    const listeners: (() => void)[] = [];
+    const doc = {
+      hidden: false,
+      addEventListener: (_type: string, listener: () => void) => { listeners.push(listener); },
+      set(hidden: boolean) { doc.hidden = hidden; listeners.forEach((listener) => listener()); },
+    };
+    return doc;
+  }
+
+  it("checks once at launch, again only after 30+ minutes away, and never on a timer", () => {
+    vi.useFakeTimers();
+    const update = vi.fn(() => Promise.resolve());
+    const doc = fakeDocument();
+    let time = 0;
+    checkForUpdatesOnOpen({ update } as never, doc as never, () => time);
+    expect(update).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(3 * 60 * 60 * 1000);
+    expect(update).toHaveBeenCalledTimes(1);
+
+    doc.set(true); time += REOPEN_AFTER_MS - 1; doc.set(false);
+    expect(update).toHaveBeenCalledTimes(1);
+
+    doc.set(true); time += REOPEN_AFTER_MS; doc.set(false);
+    expect(update).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it("reloads into a new version at once, but offers it when a form would warn before leaving", () => {
+    const reload = vi.fn();
+    reloadIntoNewVersion(reload, () => false);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(pwaUpdate.isAvailable()).toBe(false);
+
+    reload.mockClear();
+    reloadIntoNewVersion(reload, () => true);
+    expect(reload).not.toHaveBeenCalled();
+    expect(pwaUpdate.isAvailable()).toBe(true);
+    void pwaUpdate.apply();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("detects unsaved work through the editors' beforeunload guards", () => {
+    const target = new EventTarget();
+    expect(hasUnsavedChanges(target)).toBe(false);
+    target.addEventListener("beforeunload", (event) => event.preventDefault());
+    expect(hasUnsavedChanges(target)).toBe(true);
+  });
+
+  it("builds an auto-updating service worker", () => {
+    const config = readFileSync(new URL("../../vite.config.ts", import.meta.url), "utf8");
+    expect(config).toContain('registerType: "autoUpdate"');
   });
 });

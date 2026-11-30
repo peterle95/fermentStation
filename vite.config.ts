@@ -7,7 +7,9 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: "prompt",
+      // autoUpdate generates skipWaiting + clientsClaim. Prompt mode (1b84b77) left new workers waiting
+      // behind pages built before the prompt existed, so those installs never updated; this unsticks them.
+      registerType: "autoUpdate",
       includeAssets: [
         "favicon-64.png",
         "apple-touch-icon.png",
