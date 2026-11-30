@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { checkForUpdatesOnOpen, hasUnsavedChanges, pwaManifest, pwaUpdate, REOPEN_AFTER_MS, reloadIntoNewVersion, shouldRegisterServiceWorker } from "./pwa";
+import { pwaManifest, shouldRegisterServiceWorker } from "./pwa";
+import { checkForUpdatesOnOpen, hasUnsavedChanges, pwaUpdate, REOPEN_AFTER_MS, reloadIntoNewVersion } from "./pwa-update";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { createHash } from "node:crypto";

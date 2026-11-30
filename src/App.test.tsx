@@ -83,11 +83,21 @@ function openBatchTools() {
   return detail.getByRole("region", { name: "Batch management tools" });
 }
 
+/**
+ * Pins "today" to mid-month for tests that look up dates a few days ahead on the Calendar or Upcoming strip.
+ * Near a month's end those dates fall in the next month and the tests failed on the calendar alone (CI, 2026-11-30).
+ * Only Date is faked, so timers and requestAnimationFrame keep running.
+ */
+function pinTodayMidMonth() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 8, 12));
+}
 
 describe("batch workflow", () => {
   beforeEach(() => { localStorage.clear(); nativeShowModal.mockClear(); nativeClose.mockClear(); vi.spyOn(window, "confirm").mockReturnValue(true); });
   afterEach(async () => {
     cleanup();
+    vi.useRealTimers();
     vi.mocked(window.confirm).mockRestore();
     // Let worker IPC drain between synchronous DOM workflows instead of
     // starving Vitest's reporting RPC for the duration of the whole file.
@@ -519,6 +529,7 @@ describe("batch workflow", () => {
   });
 
   it("returns from a calendar batch to its original month and from a check to Checks", async () => {
+    pinTodayMidMonth();
     const today = localDateForTest();
     const profile = { ...createProfileState().profiles[0], checks: [{ name: "Taste", intervalDays: 2 }] };
     const batch = { ...createBatch(profile, { id: "jar", name: "Return jar", startDate: today, today }), finishDate: addDaysForTest(today, 40) };
@@ -543,6 +554,7 @@ describe("batch workflow", () => {
   });
 
   it("restores focus to the originating day after opening a day-picker choice", async () => {
+    pinTodayMidMonth();
     const today = localDateForTest();
     const finishDate = addDaysForTest(today, 2);
     const profile = createProfileState().profiles[0];
@@ -1970,6 +1982,7 @@ describe("batch workflow", () => {
   });
 
   it("surfaces recurring checks on Today and Calendar", () => {
+    pinTodayMidMonth();
     render(<App />);
     const navigation = within(screen.getByRole("navigation", { name: "Primary navigation" }));
     const topbar = within(document.querySelector(".design-topbar")!);
@@ -2023,6 +2036,7 @@ describe("batch workflow", () => {
   });
 
   it("chooses a batch when an upcoming day has multiple batches", () => {
+    pinTodayMidMonth();
     const finishDate = addDaysForTest(localDateForTest(), 2);
     render(<App />);
     const navigation = within(screen.getByRole("navigation", { name: "Primary navigation" }));

@@ -4,7 +4,8 @@ import { Capacitor } from "@capacitor/core";
 import { App } from "./App";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import "./styles.css";
-import { checkForUpdatesOnOpen, reloadIntoNewVersion, shouldRegisterServiceWorker } from "./platform/pwa";
+import { shouldRegisterServiceWorker } from "./platform/pwa";
+import { checkForUpdatesOnOpen, reloadIntoNewVersion } from "./platform/pwa-update";
 
 // autoUpdate: a new service worker activates as soon as it downloads (skipWaiting + clientsClaim),
 // then the page reloads into it, or offers the reload when a form has unsaved changes.

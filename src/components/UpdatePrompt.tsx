@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
-import { pwaUpdate } from "../platform/pwa";
+import { pwaUpdate } from "../platform/pwa-update";
 
 /** Floating glass toast shown when a new version took over while a form had unsaved changes. "Later" hides it; the next launch opens the new version anyway. */
 export function UpdatePrompt() {
