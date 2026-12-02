@@ -82,6 +82,7 @@ import { captureNativePhoto, isNativeCameraAvailable, listenForRestoredCameraPho
 import { StaggeredMenu } from "./components/StaggeredMenu";
 import PillNav from "./components/PillNav";
 import GlassSurface from "./components/GlassSurface";
+import { DeleteButton } from "./components/DeleteButton";
 import RubberSegment from "./components/RubberSegment";
 import stationLogoUrl from "./assets/station-logo.svg";
 import stationLogoSvg from "./assets/station-logo.svg?raw";
@@ -2389,7 +2390,7 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
                     {entry.kind === "photo" && <span className="timeline-photo-frame user-photo bowed"><BatchImage key={entry.dataUrl} source={entry.dataUrl} description={entry.caption || entry.name} userPhoto retryable /></span>}
                     <div className="timeline-entry-actions" hidden={!managementOpen && !open}>
                       {entry.kind !== "check" && entry.kind !== "measurement" && <button aria-label={`Edit ${entry.kind === "ph" ? "pH" : entry.kind} from ${entry.date}`} className="glass" onClick={() => editEntry(entry)} type="button">Edit</button>}
-                      <button aria-label={`Delete ${entry.kind} from ${entry.date}`} className="glass" onClick={() => { if (editing?.id === entry.id && !discardDraft()) return; onChange(deleteTimelineEntry(batch, entry.id, Date.now())); }} type="button">Delete</button>
+                      <DeleteButton aria-label={`Delete ${entry.kind} from ${entry.date}`} className="glass" confirm={() => editing?.id !== entry.id || discardDraft()} onDelete={() => onChange(deleteTimelineEntry(batch, entry.id, Date.now()))}>Delete</DeleteButton>
                     </div>
                   </div>
                   <time dateTime={entry.date}>{shortDate(entry.date)}</time>
@@ -2503,7 +2504,7 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
             </article>
           </div>
         </section>
-        <section className="batch-tools-danger bowed" aria-label="Batch deletion"><div><h4>Delete this batch</h4><p>Move it to Recently deleted in Settings. You can restore it for seven days.</p></div><button onClick={() => { if (window.confirm(`Move ${batch.name} to Recently deleted? It can be restored for seven days.`)) onDelete(batch.id); }} type="button">Delete batch</button></section>
+        <section className="batch-tools-danger bowed" aria-label="Batch deletion"><div><h4>Delete this batch</h4><p>Move it to Recently deleted in Settings. You can restore it for seven days.</p></div><DeleteButton confirm={() => window.confirm(`Move ${batch.name} to Recently deleted? It can be restored for seven days.`)} onDelete={() => onDelete(batch.id)}>Delete batch</DeleteButton></section>
       </section>
         </div>
 
@@ -2699,7 +2700,6 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }
   }
 
   function remove(profile: FermentationProfile) {
-    if (!window.confirm(`Delete ${profile.name}? This cannot be undone. Existing batches keep their profile snapshot.`)) return;
     onDelete(profile.id);
     draft.dirty.current = false;
     closeEditor();
@@ -2879,7 +2879,7 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }
 
               {errors.length > 0 && <div className="notice" role="alert">{errors.join(" ")}</div>}
               <div className="profile-editor-actions">
-                {profiles.some(({ id }) => id === editing.id) && <div className="profile-editor-manage"><button aria-label={`Duplicate ${editing.name}`} className="profile-editor-button" onClick={() => duplicate(editing)} type="button">Duplicate</button><button aria-label={`Delete ${editing.name}`} className="profile-editor-button" onClick={() => remove(editing)} type="button">Delete</button></div>}
+                {profiles.some(({ id }) => id === editing.id) && <div className="profile-editor-manage"><button aria-label={`Duplicate ${editing.name}`} className="profile-editor-button" onClick={() => duplicate(editing)} type="button">Duplicate</button><DeleteButton aria-label={`Delete ${editing.name}`} className="profile-editor-button" confirm={() => window.confirm(`Delete ${editing.name}? This cannot be undone. Existing batches keep their profile snapshot.`)} onDelete={() => remove(editing)}>Delete</DeleteButton></div>}
                 <button aria-label="Cancel" className="profile-editor-text-button" onClick={closeEditor} type="button">Cancel changes</button>
                 <button className="profile-editor-button primary" type="submit">Save profile <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button>
               </div>

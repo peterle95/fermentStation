@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setImmediate as yieldToRunner } from "node:timers/promises";
 import { App } from "./App";
@@ -93,11 +93,20 @@ function pinTodayMidMonth() {
   vi.setSystemTime(new Date(2026, 10, 8, 12));
 }
 
+/**
+ * Reports prefers-reduced-motion so DeleteButton deletes at once instead of after its ~1.5 s animation.
+ * Used by tests that check what a deletion does, not how the button animates. afterEach unstubs it.
+ */
+function reduceMotion() {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: /prefers-reduced-motion: reduce/.test(query), media: query, addEventListener() {}, removeEventListener() {} }));
+}
+
 describe("batch workflow", () => {
   beforeEach(() => { localStorage.clear(); nativeShowModal.mockClear(); nativeClose.mockClear(); vi.spyOn(window, "confirm").mockReturnValue(true); });
   afterEach(async () => {
     cleanup();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.mocked(window.confirm).mockRestore();
     // Let worker IPC drain between synchronous DOM workflows instead of
     // starving Vitest's reporting RPC for the duration of the whole file.
@@ -1557,6 +1566,7 @@ describe("batch workflow", () => {
   });
 
   it("keeps a batch's method, checks and observations after editing and deleting its source profile", () => {
+    reduceMotion();
     const state = createProfileState();
     state.profiles[0] = { ...state.profiles[0], checks: [{ name: "Taste", intervalDays: 2 }], guidance: ["Original method."], expectedDurationDays: 7 };
     const batch = createBatch(state.profiles[0], { id: "snapshot", name: "Snapshot jar", startDate: localDateForTest() });
@@ -1607,6 +1617,7 @@ describe("batch workflow", () => {
   });
 
   it("keeps every stored profile with directly reachable create, edit and delete actions", () => {
+    reduceMotion();
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     expect(screen.getByRole("heading", { name: "Fermentation profiles" })).toBeTruthy();
@@ -1872,6 +1883,7 @@ describe("batch workflow", () => {
   });
 
   it("records, edits, trashes, and restores batch activity and batches", () => {
+    reduceMotion();
     render(<App />);
     const navigation = within(screen.getByRole("navigation", { name: "Primary navigation" }));
     const topbar = within(document.querySelector(".design-topbar")!);
@@ -2194,7 +2206,7 @@ describe("batch workflow", () => {
     expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0].checks).toHaveLength(1);
   });
 
-  it("shows notification state and confirms recoverable batch deletion", () => {
+  it("shows notification state and confirms recoverable batch deletion", async () => {
     const batch = createBatch(createProfileState().profiles[0], { id: "jar", startDate: localDateForTest() });
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
@@ -2208,9 +2220,18 @@ describe("batch workflow", () => {
     expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining("restored for seven days"));
     expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches).toHaveLength(1);
     vi.mocked(window.confirm).mockReturnValue(true);
-    fireEvent.click(tools.getByRole("button", { name: "Delete batch" }));
+    // With motion allowed, the button shows its dashed "Deleting…" state, then "Deleted", and only then deletes.
+    const deleteButton = tools.getByRole("button", { name: "Delete batch" });
+    fireEvent.click(deleteButton);
+    expect(deleteButton.getAttribute("data-state")).toBe("loading");
+    expect(deleteButton.getAttribute("aria-disabled")).toBe("true");
+    expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches).toHaveLength(1);
+    fireEvent.click(deleteButton);
+    expect(window.confirm).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(deleteButton.getAttribute("data-state")).toBe("success"), { timeout: 2000 });
+    expect(deleteButton.textContent).toContain("Deleted");
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches).toHaveLength(0), { timeout: 2000 });
     const stored = JSON.parse(localStorage.getItem("fermentstation.batches")!);
-    expect(stored.batches).toHaveLength(0);
     const savedBatch = JSON.parse(JSON.stringify({ ...batch, notificationsMuted: true }));
     expect(stored.trash[0]).toMatchObject(savedBatch);
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
@@ -2299,6 +2320,7 @@ describe("batch workflow", () => {
   });
 
   it("attaches, displays, edits, deletes, and restores a local photo", async () => {
+    reduceMotion();
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Start a batch" }));
     fireEvent.click(newBatchSubmit());
