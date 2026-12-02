@@ -96,7 +96,8 @@ describe("Settings and data feedback", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole("button", { name: "More batch tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Batch menu" }));
+    fireEvent.click(screen.getByRole("button", { name: /^All batch tools/ }));
     if (kind === "entry") fireEvent.click(screen.getByRole("button", { name: `Edit note from ${today}` }));
     else fireEvent.change(screen.getByLabelText(`Check name: ${tracked.checks[0].name}`), { target: { value: "Unsaved check name" } });
     const draft = screen.getByLabelText("Activity context") as HTMLTextAreaElement;
@@ -118,7 +119,8 @@ describe("Settings and data feedback", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole("button", { name: "More batch tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Batch menu" }));
+    fireEvent.click(screen.getByRole("button", { name: /^All batch tools/ }));
     fireEvent.click(screen.getByRole("button", { name: "Photo" }));
     const file = screen.getByLabelText("Photo") as HTMLInputElement;
     const selected = new File(["bytes"], "draft.jpg", { type: "image/jpeg" });

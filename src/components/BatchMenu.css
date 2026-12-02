@@ -1,0 +1,60 @@
+/* BatchMenu: structure and motion only. Colours and ink live in src/styles.css. */
+.batch-menu-anchor { position: relative; display: inline-flex; }
+
+/* The StaggeredMenu plus: two bars, the second turned upright. Opening spins it 225° into a cross (0.8 s, an
+   expo-out stand-in for GSAP's power4.out); closing spins it back faster (0.35 s, power3.inOut). */
+.batch-menu-icon {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  transition: transform 0.35s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.batch-menu-icon i {
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.batch-menu-icon i + i { transform: rotate(90deg); }
+.batch-menu-toggle[aria-expanded="true"] .batch-menu-icon {
+  transform: rotate(225deg);
+  transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* The card grows out of the toggle's corner. [hidden] is display:none !important here, so only the entry animates. */
+.batch-menu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 30;
+  display: grid;
+  width: min(280px, calc(100vw - 2 * var(--space-4)));
+  padding: 6px;
+  border-radius: var(--space-6);
+  text-align: left;
+  transform-origin: top right;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s;
+}
+@starting-style {
+  .batch-menu { opacity: 0; transform: scale(0.85); }
+}
+
+.batch-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 0;
+  padding: var(--space-3) 14px;
+  border: 0;
+  border-radius: var(--space-4);
+  text-align: left;
+}
+.batch-menu-label { flex: 1; min-width: 0; }
+.batch-menu-label small { display: block; margin-top: 2px; }
+.batch-menu hr { height: 1px; margin: var(--space-1) 10px; border: 0; }
+.batch-menu-danger { margin-top: var(--space-1); }

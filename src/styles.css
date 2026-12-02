@@ -501,6 +501,8 @@ input::file-selector-button,
 .settings-count,
 .trash-item,
 .delete-button[data-state="success"],
+.batch-menu,
+.batch-menu-toggle[aria-expanded="true"],
 .glass {
   --ink: var(--ink-fill); --ink-meta: var(--ink-fill); --ink-figure: var(--ink-fill); --ink-accent: var(--ink-fill); --ink-attention: var(--ink-fill); --ink-time: var(--ink-fill); color: var(--ink);
 }
@@ -1056,6 +1058,12 @@ button.design-batch-swipe.glass:hover:not(:disabled) { --glass: var(--batch-swip
 .delete-button-check { fill: currentColor; }
 .delete-button-border rect { stroke: var(--colour-figure); }
 .delete-button[data-state="success"] { background: var(--colour-action) !important; border-color: var(--colour-action); }
+/* Batch menu (variant A of prototypes/batch-menu): the open toggle turns white like the card it opens. */
+.batch-menu-anchor > .batch-menu-toggle[aria-expanded="true"] { background: var(--colour-background); }
+.batch-menu { background: var(--colour-background); box-shadow: 0 12px 32px var(--colour-photo-shadow); }
+.batch-menu-row { background: none; }
+.batch-menu-row:is(:hover:not(:disabled), :focus-visible) { background: var(--colour-row); }
+.batch-menu hr { background: var(--colour-hairline); }
 .next-action { display: grid; grid-template-columns: var(--target-min) minmax(0, 1fr); gap: var(--space-3); padding: var(--card-padding); --fill: var(--colour-surface); }
 .next-action p { margin-top: var(--space-2); }
 .next-action .next-action-kick { margin-top: 0; }

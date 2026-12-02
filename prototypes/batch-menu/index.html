@@ -1,0 +1,242 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Question: "What should open when the batch's '…' button becomes the Menu '+' toggle?"
+  The batch detail column's "More batch tools" button is replaced by the Menu toggle's plus, which turns into an ×
+  as it opens (the StaggeredMenu spin, minus the "Menu" text). Three popup versions, all with the same tools:
+  notifications, batch dates, recurring checks, discard changes, delete batch.
+    A Dropdown: a card anchored under the button.
+    B Sheet: a bottom sheet of colour tiles over the column.
+    C Pills: the tools drop out of the button as a staggered stack of pills.
+  Switch with the bar at the bottom, keys 1/2/3, or ?variant=A|B|C (add &open to start open). Open this file directly in a browser.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batch menu prototype</title>
+<style>
+@font-face { font-family: "Unique"; src: url("../../public/fonts/unique/Unique-Regular.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Unique"; src: url("../../public/fonts/unique/Unique-Bold.woff2") format("woff2"); font-weight: 700; }
+:root { --lime: #b6f074; --lilac: #dab8f1; --sky: #b6e1fa; --yellow: #ffec89; --red: #fc5659; --rail: #1b1b1b; --muted: #a3a2ad; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: start center; padding: 24px 16px 96px; background: #000; color: #fff; font-family: "Unique", system-ui, sans-serif; letter-spacing: .01em; }
+button, input { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; }
+
+/* The batch detail column, cut down to what the menu needs. */
+.column { position: relative; width: min(380px, 100%); min-height: 560px; overflow: hidden; border-radius: 28px; padding: 16px; background: #000; outline: 1px solid #222; }
+.top { display: flex; gap: 10px; align-items: center; }
+.top .grow { flex: 1; }
+.circle { width: 42px; height: 42px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--rail); }
+.circle svg { width: 18px; height: 18px; }
+.hero { display: flex; gap: 14px; align-items: center; margin: 22px 0; }
+.hero img { width: 64px; height: 64px; object-fit: cover; border-radius: 22px; background: var(--lime); }
+.hero h2 { margin: 0; font-size: 20px; }
+.hero p { margin: 2px 0 0; color: var(--lilac); font-size: 13px; }
+.state { font-size: 13px; color: var(--muted); }
+.state b { color: #fff; font-weight: 400; }
+.card { margin-top: 14px; padding: 18px; border-radius: 24px; color: #000; }
+
+/* The Menu toggle's plus, alone: two bars, spun 225° into an × (StaggeredMenu: power4.out open, power3.inOut close). */
+.toggle { position: relative; z-index: 30; }
+.toggle .icon { position: relative; width: 14px; height: 14px; transition: transform .35s cubic-bezier(.65,0,.35,1); }
+.toggle .icon i { position: absolute; left: 0; top: 6px; width: 14px; height: 2px; border-radius: 2px; background: currentColor; }
+.toggle .icon i + i { transform: rotate(90deg); }
+.toggle[aria-expanded="true"] { background: #fff; color: #000; }
+.toggle[aria-expanded="true"] .icon { transform: rotate(225deg); transition: transform .8s cubic-bezier(.16,1,.3,1); }
+
+/* Shared bits inside every popup. */
+.row { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 12px 14px; border-radius: 16px; text-align: left; }
+.row:hover, .row:focus-visible { background: rgb(0 0 0 / 6%); outline: none; }
+.row small { display: block; opacity: .6; font-size: 14px; margin-top: 2px; }
+.row .label { flex: 1; }
+.switch { width: 38px; height: 22px; border-radius: 99px; background: #ccc; position: relative; transition: background .2s; flex: none; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
+[aria-checked="true"] .switch { background: #2089fd; }
+[aria-checked="true"] .switch::after { transform: translateX(16px); }
+.row.danger { background: var(--red); }
+.row.danger:hover, .row.danger:focus-visible { background: #ff7477; }
+.editor { display: grid; gap: 10px; padding: 6px 4px; }
+.editor header { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.editor header button { border: 0; background: rgb(0 0 0 / 8%); border-radius: 99px; padding: 4px 10px; font-size: 12px; }
+.editor label { display: grid; gap: 4px; font-size: 14px; }
+.editor input { border: 1px solid rgb(0 0 0 / 15%); border-radius: 12px; padding: 8px 10px; background: #fff; color: #000; }
+.check { display: grid; grid-template-columns: 1fr 74px; gap: 8px; }
+.save { border: 0; border-radius: 99px; padding: 10px 16px; background: #000; color: #fff; justify-self: start; }
+.delete { justify-self: start; display: inline-flex; gap: 6px; align-items: center; border: 2px solid transparent; border-radius: 99px; padding: 8px 14px; background: #fff; color: #000; }
+.delete[data-state="loading"] { border: 2px dashed var(--red); }
+.delete[data-state="success"] { background: var(--lime); }
+
+.scrim { position: absolute; inset: 0; z-index: 20; background: rgb(0 0 0 / 56%); opacity: 0; pointer-events: none; transition: opacity .25s; }
+.open .scrim { opacity: 1; pointer-events: auto; }
+.popup { position: absolute; z-index: 25; color: #000; visibility: hidden; font-size: 17px; }
+.open .popup { visibility: visible; }
+
+/* A Dropdown */
+[data-variant="A"] .popup { top: 66px; right: 16px; width: 260px; padding: 6px; border-radius: 24px; background: #fff; transform-origin: top right; transform: scale(.85); opacity: 0; transition: transform .25s cubic-bezier(.16,1,.3,1), opacity .2s, visibility 0s .25s; }
+[data-variant="A"].open .popup { transform: none; opacity: 1; transition: transform .35s cubic-bezier(.16,1,.3,1), opacity .2s; }
+[data-variant="A"] .row.danger { margin-top: 4px; }
+[data-variant="A"] .popup hr { border: 0; height: 1px; background: rgb(0 0 0 / 8%); margin: 4px 10px; }
+[data-variant="A"] .scrim { background: transparent; }
+
+/* B Sheet */
+[data-variant="B"] .popup { left: 0; right: 0; bottom: 0; padding: 10px 16px 18px; border-radius: 28px 28px 0 0; background: #fff; transform: translateY(100%); transition: transform .3s cubic-bezier(.65,0,.35,1), visibility 0s .3s; }
+[data-variant="B"].open .popup { transform: none; transition: transform .45s cubic-bezier(.16,1,.3,1); }
+[data-variant="B"] .popup::before { content: ""; display: block; width: 40px; height: 4px; margin: 0 auto 12px; border-radius: 4px; background: #ddd; }
+[data-variant="B"] .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+[data-variant="B"] .tiles .row { flex-direction: column; align-items: flex-start; gap: 18px; min-height: 104px; padding: 16px; border-radius: 22px; }
+[data-variant="B"] .tiles .row:nth-child(1) { background: var(--lilac); }
+[data-variant="B"] .tiles .row:nth-child(2) { background: var(--sky); }
+[data-variant="B"] .tiles .row:nth-child(3) { background: var(--lime); }
+[data-variant="B"] .tiles .row:nth-child(4) { background: var(--yellow); }
+[data-variant="B"] .tiles .row .label { flex: none; }
+[data-variant="B"] .tiles + .row { margin-top: 10px; border-radius: 22px; }
+
+/* C Pills */
+[data-variant="C"] .popup { top: 66px; right: 16px; display: grid; justify-items: end; gap: 8px; }
+[data-variant="C"] .popup > .row { width: auto; border-radius: 99px; background: #fff; padding: 12px 18px; opacity: 0; transform: translateY(-14px) rotate(4deg); transition: transform .25s, opacity .2s; }
+[data-variant="C"].open .popup > .row { opacity: 1; transform: none; transition: transform .5s cubic-bezier(.16,1,.3,1) calc(var(--i) * 45ms), opacity .3s calc(var(--i) * 45ms); }
+[data-variant="C"] .popup > .row:hover { background: var(--lime); }
+[data-variant="C"] .popup > .row small { display: none; }
+[data-variant="C"] .popup > .row.danger { background: var(--red); }
+[data-variant="C"] .popup > .editor { width: 300px; padding: 14px; border-radius: 24px; background: #fff; }
+[data-variant="C"] .row .switch { margin-left: 4px; }
+
+.toast { position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 40; padding: 12px 16px; border-radius: 16px; background: var(--lime); color: #000; display: flex; gap: 8px; align-items: center; transform: translateY(calc(100% + 24px)); transition: transform .3s cubic-bezier(.16,1,.3,1); }
+.toast.show { transform: none; }
+.toast span { flex: 1; }
+.toast button { border: 0; background: #000; color: #fff; border-radius: 99px; padding: 6px 12px; }
+
+.bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 99; display: flex; gap: 4px; padding: 5px; border-radius: 99px; background: #ff3b30; }
+.bar button { border: 0; background: transparent; color: #fff; font: 600 13px system-ui, sans-serif; padding: 8px 12px; border-radius: 99px; }
+.bar button.on { background: #fff; color: #ff3b30; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; } }
+</style>
+</head>
+<body>
+<section class="column" id="column" data-variant="A">
+  <div class="top">
+    <button class="circle" aria-label="Back to my batches"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span class="grow"></span>
+    <button class="circle" aria-label="View batch dates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></button>
+    <button class="circle toggle" id="toggle" aria-label="Batch tools" aria-expanded="false" aria-controls="popup"><span class="icon"><i></i><i></i></span></button>
+  </div>
+  <div class="hero">
+    <img src="../../public/new-design/kraut.webp" alt="">
+    <div><h2 id="name">Sauerkraut</h2><p>Sauerkraut · day 3</p></div>
+  </div>
+  <p class="state" id="state">Notifications <b id="notifState">on</b> · Finish <b id="finishState">2026-12-20</b> · Checks <b id="checkState">2</b></p>
+  <div class="card" style="background: var(--lilac)">pH<br><b style="font-size: 28px">—</b><br><small>No pH readings yet</small></div>
+  <div class="card" style="background: var(--sky)">Temp — not recorded</div>
+  <div class="scrim" id="scrim"></div>
+  <div class="popup" id="popup" role="dialog" aria-label="Batch tools"></div>
+  <div class="toast" id="toast" role="status"><span id="toastText"></span><button id="undo" hidden>Undo</button></div>
+</section>
+<nav class="bar" aria-label="Prototype variant">
+  <button data-v="A">A Dropdown</button><button data-v="B">B Sheet</button><button data-v="C">C Pills</button>
+</nav>
+<script>
+// One batch, held in memory. "saved" is what Discard returns to.
+const saved = { muted: false, start: "2026-11-29", finish: "2026-12-20", checks: [{ name: "Taste", every: 3 }, { name: "Press down", every: 1 }] };
+let batch = structuredClone(saved);
+let view = "menu";
+const $ = (id) => document.getElementById(id);
+const column = $("column"), toggle = $("toggle"), popup = $("popup");
+
+function render() {
+  $("notifState").textContent = batch.muted ? "muted" : "on";
+  $("finishState").textContent = batch.finish || "none";
+  $("checkState").textContent = batch.checks.length;
+  popup.innerHTML = view === "menu" ? menu() : editor(view);
+}
+
+const notif = () => `<button class="row" role="switch" aria-checked="${!batch.muted}" data-act="notif"><span class="label">Notifications<small>${batch.muted ? "Muted" : "On"}</small></span><span class="switch"></span></button>`;
+const item = (act, label, note, cls = "") => `<button class="row ${cls}" data-act="${act}"><span class="label">${label}${note ? `<small>${note}</small>` : ""}</span></button>`;
+
+function menu() {
+  const v = column.dataset.variant;
+  const dates = item("dates", "Batch dates", `Finish ${batch.finish || "not set"}`);
+  const checks = item("checks", "Recurring checks", `${batch.checks.length} scheduled`);
+  const discard = item("discard", "Discard changes", "Back to the saved batch");
+  const del = item("delete", "Delete batch", "Restorable for 7 days", "danger");
+  if (v === "B") return `<div class="tiles">${notif()}${dates}${checks}${discard}</div>${del}`;
+  if (v === "C") return [notif(), dates, checks, discard, del].map((html, i) => html.replace("<button", `<button style="--i:${i}"`)).join("");
+  return `${notif()}${dates}${checks}<hr>${discard}${del}`;
+}
+
+function editor(kind) {
+  const head = (title) => `<header><button data-act="back">← Back</button>${title}</header>`;
+  if (kind === "dates") return `<div class="editor">${head("Batch dates")}
+    <label>Started<input type="date" id="start" value="${batch.start}"></label>
+    <label>Finish<input type="date" id="finish" value="${batch.finish}"></label>
+    <button class="save" data-act="saveDates">Save dates</button></div>`;
+  if (kind === "checks") return `<div class="editor">${head("Recurring checks")}
+    ${batch.checks.map((c, i) => `<div class="check"><input aria-label="Check name ${i + 1}" data-i="${i}" data-k="name" value="${c.name}"><input aria-label="Every (days) ${i + 1}" type="number" min="1" data-i="${i}" data-k="every" value="${c.every}"></div>`).join("")}
+    <button class="row" data-act="addCheck">+ Add check</button>
+    <button class="save" data-act="back">Done</button></div>`;
+  return `<div class="editor">${head("Delete this batch")}
+    <p style="margin:0;font-size:13px">Move ${batch.name ?? "Sauerkraut"} to Recently deleted. You can restore it for seven days.</p>
+    <button class="delete" data-act="confirmDelete" data-state="idle">🗑 Delete batch</button></div>`;
+}
+
+function setOpen(open) {
+  column.classList.toggle("open", open);
+  toggle.setAttribute("aria-expanded", open);
+  if (!open) { view = "menu"; setTimeout(render, 300); return; }
+  render();
+  popup.querySelector("button")?.focus({ preventScroll: true });
+}
+
+let toastTimer;
+function toast(text, undo) {
+  $("toastText").textContent = text;
+  $("undo").hidden = !undo;
+  $("undo").onclick = () => { undo(); $("toast").classList.remove("show"); };
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3200);
+}
+
+popup.addEventListener("input", (e) => { const { i, k } = e.target.dataset; if (i) batch.checks[i][k] = k === "every" ? +e.target.value : e.target.value; $("checkState").textContent = batch.checks.length; });
+popup.addEventListener("click", (e) => {
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (act === "notif") { batch.muted = !batch.muted; render(); popup.querySelector('[data-act="notif"]').focus(); }
+  if (["dates", "checks", "delete", "back"].includes(act)) { view = act === "back" ? "menu" : act; render(); popup.querySelector("input, button")?.focus(); }
+  if (act === "saveDates") { batch.start = $("start").value; batch.finish = $("finish").value; view = "menu"; render(); toast("Dates saved"); }
+  if (act === "addCheck") { batch.checks.push({ name: "New check", every: 2 }); render(); }
+  if (act === "discard") { const before = batch; batch = structuredClone(saved); render(); toast("Changes discarded", () => { batch = before; render(); }); }
+  if (act === "confirmDelete") {
+    const b = e.target.closest("button");
+    if (b.dataset.state !== "idle") return;
+    b.dataset.state = "loading"; b.textContent = "Deleting…";
+    setTimeout(() => { b.dataset.state = "success"; b.textContent = "✓ Deleted"; }, 800);
+    setTimeout(() => {
+      setOpen(false);
+      $("name").textContent = "Sauerkraut (deleted)";
+      toast("Moved to Recently deleted", () => { $("name").textContent = "Sauerkraut"; });
+    }, 1500);
+  }
+});
+
+toggle.addEventListener("click", () => setOpen(!column.classList.contains("open")));
+$("scrim").addEventListener("click", () => setOpen(false));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && column.classList.contains("open")) { setOpen(false); toggle.focus(); return; }
+  if (e.target.matches("input")) return;
+  if ("123".includes(e.key) && e.key !== "") pick("ABC"[e.key - 1]);
+});
+
+function pick(v) {
+  setOpen(false);
+  column.dataset.variant = v;
+  document.querySelectorAll(".bar button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+  history.replaceState(null, "", `?variant=${v}`);  // drops ?open after the first load
+}
+document.querySelectorAll(".bar button").forEach((b) => b.addEventListener("click", () => pick(b.dataset.v)));
+const params = new URLSearchParams(location.search);
+pick(params.get("variant")?.toUpperCase().match(/^[ABC]$/)?.[0] ?? "A");
+render();
+if (params.has("open")) setOpen(true);
+</script>
+</body>
+</html>
