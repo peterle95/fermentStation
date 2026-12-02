@@ -709,6 +709,7 @@ describe("batch workflow", () => {
     fireEvent.click(notifications);
     expect(notifications.getAttribute("aria-checked")).toBe("false");
     expect(stored()[0].notificationsMuted).toBe(true);
+    expect(detail.queryByText(/Batch notifications/)).toBeNull(); // the switch shows its own state; no extra message
     expect(toggle.getAttribute("aria-expanded")).toBe("true"); // a switch leaves the menu open
     fireEvent.click(detail.getByRole("button", { name: /^Batch dates/ }));
     expect(toggle.getAttribute("aria-expanded")).toBe("true"); // the card turns into the tool

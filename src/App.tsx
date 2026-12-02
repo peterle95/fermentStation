@@ -2154,7 +2154,6 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
 
   function toggleNotifications() {
     onChange({ ...batch, notificationsMuted: !batch.notificationsMuted });
-    setToolFeedback(batch.notificationsMuted ? "Batch notifications enabled, subject to device notification settings." : "Batch notifications muted.");
   }
 
   function discardToolChanges() {
