@@ -97,9 +97,15 @@ describe("Settings and data feedback", () => {
     render(<App />);
     await act(async () => {});
     fireEvent.click(screen.getByRole("button", { name: "Batch menu" }));
-    fireEvent.click(screen.getByRole("button", { name: /^All batch tools/ }));
-    if (kind === "entry") fireEvent.click(screen.getByRole("button", { name: `Edit note from ${today}` }));
-    else fireEvent.change(screen.getByLabelText(`Check name: ${tracked.checks[0].name}`), { target: { value: "Unsaved check name" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Recurring checks/ }));
+    if (kind === "entry") {
+      fireEvent.click(screen.getByRole("button", { name: "Original note" }));
+      fireEvent.click(screen.getByRole("button", { name: `Edit note from ${today}` }));
+    } else {
+      fireEvent.change(screen.getByLabelText(`Check name: ${tracked.checks[0].name}`), { target: { value: "Unsaved check name" } });
+      fireEvent.click(screen.getByRole("button", { name: "Add observation" }));
+      fireEvent.click(screen.getByRole("button", { name: "Advanced options" }));
+    }
     const draft = screen.getByLabelText("Activity context") as HTMLTextAreaElement;
     fireEvent.change(draft, { target: { value: "Unsaved note" } });
     await act(async () => fireEvent.focus(window));
@@ -119,9 +125,7 @@ describe("Settings and data feedback", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole("button", { name: "Batch menu" }));
-    fireEvent.click(screen.getByRole("button", { name: /^All batch tools/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Photo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log photo" }));
     const file = screen.getByLabelText("Photo") as HTMLInputElement;
     const selected = new File(["bytes"], "draft.jpg", { type: "image/jpeg" });
     fireEvent.change(file, { target: { files: [selected] } });
