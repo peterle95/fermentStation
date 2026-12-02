@@ -440,7 +440,6 @@ input::file-selector-button,
 .component-button-primary,
 .profile-editor-button.primary,
 .field-error,
-.app-loading,
 .empty-state,
 .design-empty-checks,
 .calendar-empty,
@@ -666,7 +665,8 @@ button.glass:hover:not(:disabled) { --glass: var(--colour-surface); }
 .storage-warning button { margin-top: var(--space-2); }
 .storage-warning span, .notice span { display: block; }
 .storage-warning strong { display: block; }
-.app-loading { width: min(480px, calc(100% - 48px)); margin: calc(var(--safe-top) + var(--space-8)) auto; padding: var(--card-padding); --fill: var(--colour-accent); }
+/* Loading screen: only the gooey loader, centred on the black ground. */
+.gooey-loader-root.app-loading { position: fixed; inset: 0; }
 .empty-state { padding: var(--card-padding); --fill: var(--colour-accent); }
 
 /* Shell: permanent list/detail siblings, independently scrollable. */
