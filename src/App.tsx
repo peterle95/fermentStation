@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
 import { App as CapacitorApp } from "@capacitor/app";
 import { isTauri } from "@tauri-apps/api/core";
 import type { PluginListenerHandle } from "@capacitor/core";
@@ -273,13 +273,6 @@ function shortDate(date: string) {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(`${date}T12:00:00`));
 }
 
-function StatusIcon({ status }: { status: BatchStatus | "attention" }) {
-  if (status === "ready") return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 12.5l5 5 10-11" /></svg>;
-  if (status === "to-fridge") return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M5 4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM8 9h.5M8 15.5h.5" /></svg>;
-  if (status === "attention") return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7.5V12M12 15.8v.2" /></svg>;
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3.2" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg>;
-}
-
 type StationDialogState =
   | { kind: "start"; profile?: FermentationProfile }
   | { kind: "profile"; profile: FermentationProfile }
@@ -471,17 +464,6 @@ function StartBatchForm({ profiles, initialProfile, onCreate, onCancel, onDirty,
     {error && <p role="alert">{error}</p>}
     <div className="station-dialog-actions"><button className="station-secondary" onClick={onCancel} type="button">Cancel</button><button className="station-primary card-action card-action-foot" disabled={!profile} type="submit">Start a batch</button></div>
   </form>;
-}
-
-function revealDetailSection(section: string | HTMLElement) {
-  const target = typeof section === "string" ? document.getElementById(section) : section;
-  const scroller = target?.closest<HTMLElement>(".design-detail, .design-dashboard");
-  if (!target || !scroller) return;
-  for (let parent = target.parentElement; parent && parent !== scroller; parent = parent.parentElement) {
-    if (parent instanceof HTMLDetailsElement) parent.open = true;
-  }
-  scroller.scrollTo?.({ top: scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  (target.querySelector<HTMLElement>("input:not([type=file]):enabled, textarea:enabled, button:enabled") ?? target).focus({ preventScroll: true });
 }
 
 export function App() {
@@ -1888,15 +1870,16 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
   const [newCheckInterval, setNewCheckInterval] = useState("7");
   const [loggerModal, setLoggerModal] = useState(false);
   const [observationMode, setObservationMode] = useState(false);
-  const [managementOpen, setManagementOpen] = useState(false);
   const [toolErrors, setToolErrors] = useState<FieldErrors>({});
   const [toolFeedback, setToolFeedback] = useState("");
   const [tab, setTab] = useState<DetailTab>("today");
   const [journalFilter, setJournalFilter] = useState<JournalFilter>("all");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const pendingFocus = useRef<QuickLogKind | null>(null);
-  const managementRef = useRef<HTMLElement>(null);
+  const checkEditorRef = useRef<HTMLElement>(null);
   const addCheckRef = useRef<HTMLButtonElement>(null);
+  /** Set when the new-check form closes, so focus lands on "Add check" once it has rendered again. */
+  const focusAddCheckPending = useRef(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -2018,22 +2001,13 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
     setLoggerModal(true);
   }
 
+  // Journal edits, the camera and a restored camera photo open the advanced logger as the observation dialog: the
+  // batch detail has no inline tools section any more, so it always ends at "+ Add observation".
   function revealLogger() {
-    if (!modal.current) setManagementOpen(true);
-    const form = formRef.current;
-    const version = revision.current;
-    const request = operation.current;
-    requestAnimationFrame(() => {
-      if (mounted.current && !modal.current && form && formRef.current === form && revision.current === version && operation.current === request && !form.closest("[hidden]")) revealDetailSection(form);
-    });
-  }
-
-  function revealManagementSection(section: string) {
-    if (managementOpen) return revealDetailSection(section);
-    setManagementOpen(true);
-    requestAnimationFrame(() => {
-      if (mounted.current) revealDetailSection(section);
-    });
+    if (modal.current) return;
+    returnFocus.current = document.activeElement as HTMLElement | null;
+    modal.current = true;
+    setLoggerModal(true);
   }
 
   function changeKind(kind: LoggerKind) {
@@ -2180,12 +2154,10 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
 
   function toggleNotifications() {
     onChange({ ...batch, notificationsMuted: !batch.notificationsMuted });
-    setToolFeedback(batch.notificationsMuted ? "Batch notifications enabled, subject to device notification settings." : "Batch notifications muted.");
   }
 
-  function discardToolChanges(returnFocus: HTMLElement) {
+  function discardToolChanges() {
     if (managementDrafts.current.size && !window.confirm("Discard unsaved tool changes? Saved batch values and observations will stay intact.")) return;
-    managementRef.current?.querySelectorAll("form").forEach((form) => form.reset());
     managementDrafts.current.clear();
     setCheckDrafts({});
     setNewCheckName("");
@@ -2194,7 +2166,6 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
     setCheckError("");
     setToolErrors({});
     setToolFeedback("Unsaved tool changes discarded. Saved values kept.");
-    returnFocus.focus({ preventScroll: true });
   }
 
   function editEntry(entry: TimelineEntry) {
@@ -2236,10 +2207,17 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
     }
   }
 
+  /** The new-check form replaces the "Add check" button, so its focus waits for the next render. */
   function focusAddCheck() {
-    const target = addCheckRef.current?.disabled ? managementRef.current?.querySelector<HTMLElement>("#batch-check-editor") : addCheckRef.current;
-    target?.focus({ preventScroll: true });
+    focusAddCheckPending.current = true;
   }
+
+  useLayoutEffect(() => {
+    if (addingCheck || !focusAddCheckPending.current) return;
+    focusAddCheckPending.current = false;
+    const target = !addCheckRef.current || addCheckRef.current.disabled ? checkEditorRef.current : addCheckRef.current;
+    target?.focus({ preventScroll: true });
+  }, [addingCheck]);
 
   function checkErrorProps(field: string) {
     return { "aria-invalid": checkError && checkErrorField === field ? true as const : undefined, "aria-describedby": checkError && checkErrorField === field ? "batch-check-error" : undefined };
@@ -2260,7 +2238,6 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
 
   const latestPh = latestPhReading(batch);
   const dueCheck = dueBatchChecks(batch, localDate())[0];
-  const isAttention = batch.status === "active" && dueCheck !== undefined;
   const nextCheck = [...batch.checks].sort((left, right) => left.nextDueDate.localeCompare(right.nextDueDate))[0];
   const day = batchDay(batch);
   const temperatureReadings = batch.timeline.filter((entry) => entry.kind === "temperature");
@@ -2289,18 +2266,6 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
   const phPosition = latestPh && phBounds
     ? Math.max(0, Math.min(100, ((latestPh.value - phBounds.min) / Math.max(0.01, phBounds.max - phBounds.min)) * 100))
     : 50;
-  const nextAction = dueCheck
-    ? {
-        kick: dueCheck.overdue ? `Profile check · overdue since ${dueCheck.nextDueDate}` : "Profile check · due today",
-        title: dueCheck.name,
-        body: "Record the current readings and note what you see in the vessel.",
-      }
-    : batch.status === "ready"
-      ? { kick: "Ready · review next step", title: "Bottle or choose the next status", body: "The finish window has been reached. Review the timeline before moving it on." }
-      : batch.status === "to-fridge"
-        ? { kick: "To fridge · in storage", title: "Taste and check in", body: "Keep the batch cold and add the next observation when you taste it." }
-        : { kick: "Batch in progress", title: nextCheck ? `Next ${nextCheck.name}` : "Keep the timeline current", body: nextCheck ? `Next check due ${nextCheck.nextDueDate}.` : "Record readings, notes, and status changes as the ferment develops." };
-
   const totalDays = batch.finishDate ? Math.max(1, Math.round((Date.parse(batch.finishDate) - Date.parse(batch.startDate)) / 86_400_000)) : undefined;
   const ringLength = 2 * Math.PI * 33;
   const ringOffset = totalDays ? ringLength * (1 - Math.min(1, day / totalDays)) : ringLength;
@@ -2331,9 +2296,75 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
     setExpanded((open) => { const next = new Set(open); if (!next.delete(id)) next.add(id); return next; });
   }
 
+  // The batch menu's drill-in tools. They render only while their view is open; the drafts live in this card's state.
+  const toolEvents = {
+    onInvalid: (event: React.FormEvent<HTMLElement>) => captureFieldError(event, (id, message) => setToolErrors((previous) => ({ ...previous, [id]: message }))),
+    onInput: (event: React.FormEvent<HTMLElement>) => { const id = (event.target as HTMLInputElement).id; setToolErrors((previous) => ({ ...previous, [id]: "" })); setToolFeedback(""); },
+  };
+  const menuViews = {
+    dates: (
+      <div className="batch-menu-editor" id="batch-date-editor" {...toolEvents}>
+        <p className="component-empty">Started <time dateTime={batch.startDate}>{shortDate(batch.startDate)}</time> · {statusLabel(batch.status)}</p>
+        <label className="component-field"><span>Finish date</span><input {...fieldErrorProps(toolErrors, "batch-finish-date")} onChange={(event) => { if (event.target.reportValidity()) { onChange(setFinishDate(batch, event.target.value, localDate())); setToolFeedback("Finish date saved. Batch status and check scheduling updated."); } }} required type="date" value={batch.finishDate ?? ""} /><FieldError errors={toolErrors} id="batch-finish-date" /></label>
+        <p className="component-empty">Saves immediately. A future finish date returns this batch to active; on its finish date it becomes ready.</p>
+      </div>
+    ),
+    checks: (
+      <article aria-label={`${batch.name} checks`} className="batch-menu-editor" id="batch-check-editor" ref={checkEditorRef} tabIndex={-1} {...toolEvents}>
+        <p className="component-check-state">{batch.status === "active" ? "Intervals save immediately. New checks count from today and belong only to this batch." : "Checks paused. Adding checks and changing intervals are unavailable until this batch is active. Names and removal remain available."}</p>
+        {checkError && <p className="notice" id="batch-check-error" role="alert">{checkError}</p>}
+        {batch.checks.length === 0 && !addingCheck && <p className="component-empty">No recurring checks yet.</p>}
+        {batch.checks.map((check) => {
+          const due = dueBatchChecks(batch, localDate()).find(({ id }) => id === check.id);
+          return (
+            <div className="component-check" key={check.id}>
+              <label className="component-field"><span>Check name</span><input {...checkErrorProps(`name:${check.id}`)} aria-label={`Check name: ${check.name}`} onChange={(event) => { managementDrafts.current.add(`check:${check.id}`); setCheckDrafts({ ...checkDrafts, [check.id]: event.target.value }); setCheckError(""); }} value={checkDrafts[check.id] ?? check.name} /></label>
+              <div className="component-check-meta">
+                <label className="component-field"><span>Next</span><input aria-label={`${check.name} next date`} readOnly type="date" value={check.nextDueDate} /></label>
+                <label className="component-field"><span>Every (days)</span><input {...checkErrorProps(`interval:${check.id}`)} aria-label={`${check.name} interval days`} disabled={batch.status !== "active"} min="1" onChange={(event) => { try { onChange(adjustBatchCheck(batch, check.id, Number(event.target.value), localDate())); setCheckError(""); setToolFeedback("Check interval saved. Next date recalculated."); } catch (error) { setCheckErrorField(`interval:${check.id}`); setCheckError((error as Error).message); } }} step="1" type="number" value={check.intervalDays} /></label>
+              </div>
+              <p className="component-check-status">{batch.status === "active" ? `${due?.overdue ? "Overdue" : due ? "Due" : "Next"} ${check.nextDueDate}` : "Paused"}</p>
+              <div className="component-check-actions"><button className="component-button" onClick={() => saveCheckName(check.id, check.name)} type="button">Save name</button><button className="component-remove" aria-label={`Remove ${check.name}`} onClick={() => { if (managementDrafts.current.has(`check:${check.id}`) && !window.confirm("Discard the unsaved name and remove this check?")) return; managementDrafts.current.delete(`check:${check.id}`); setCheckDrafts(({ [check.id]: _removed, ...rest }) => rest); onChange(removeBatchCheck(batch, check.id)); setCheckError(""); setToolFeedback(`${check.name} removed. Existing completion history kept.`); checkEditorRef.current?.focus({ preventScroll: true }); }} type="button">Remove</button></div>
+            </div>
+          );
+        })}
+        {addingCheck ? <form className="component-check component-new-check" onChange={() => managementDrafts.current.add("new-check")} onSubmit={saveNewCheck}>
+          <label className="component-field"><span>Check name</span><input {...fieldErrorProps(toolErrors, "batch-new-check-name")} aria-describedby={checkError && checkErrorField === "new" ? "batch-check-error" : toolErrors["batch-new-check-name"] ? "batch-new-check-name-error" : undefined} aria-invalid={checkError && checkErrorField === "new" || toolErrors["batch-new-check-name"] ? true : undefined} autoFocus onChange={(event) => { setNewCheckName(event.target.value); setCheckError(""); }} placeholder="e.g. Taste and smell" required value={newCheckName} /><FieldError errors={toolErrors} id="batch-new-check-name" /></label>
+          <label className="component-field"><span>Every (days)</span><input {...fieldErrorProps(toolErrors, "batch-new-check-interval")} disabled={batch.status !== "active"} min="1" onChange={(event) => setNewCheckInterval(event.target.value)} required step="1" type="number" value={newCheckInterval} /><FieldError errors={toolErrors} id="batch-new-check-interval" /></label>
+          <div className="component-check-actions"><button className="component-button" disabled={batch.status !== "active"} type="submit">Add recurring check</button><button className="component-remove" onClick={() => { if (!managementDrafts.current.has("new-check") || window.confirm("Discard this unsaved recurring check?")) { managementDrafts.current.delete("new-check"); setAddingCheck(false); setNewCheckName(""); setNewCheckInterval("7"); setCheckError(""); focusAddCheck(); } }} type="button">Cancel</button></div>
+        </form> : <button className="component-button batch-menu-add" disabled={batch.status !== "active"} onClick={() => { setAddingCheck(true); setCheckError(""); }} ref={addCheckRef} type="button">Add check</button>}
+      </article>
+    ),
+    measurements: (
+      <div className="meas-grid">
+        <div className={`meas small-card bowed${phOutsideZone ? " meas-alert" : ""}`}>
+          <div className="meas-label"><span>pH</span><span>zone {phRange}</span></div>
+          <strong className="meas-value">{latestPh?.value ?? "—"}<small>{latestPh ? ` · ${phZoneLabel(batch, latestPh.value) ?? "outside zone"}` : " · optional read"}</small></strong>
+          <div className="measurement-zone" aria-hidden="true"><span /><i className={phOutsideZone ? "out" : undefined} style={{ left: `${phPosition}%` }} /></div>
+          <p className="meas-note">{latestPh ? `Latest read ${latestPh.date}` : "Add a pH reading with Add observation."}</p>
+        </div>
+        <div className={`meas small-card bowed${temperatureAlert}`}>
+          <div className="meas-label"><span>Temperature</span><span>range {temperatureRangeLabel}</span></div>
+          <strong className="meas-value">{latestTemperature ? displayTemperature(latestTemperature.value, units) : "—"}<small>{latestTemperature ? ` ${temperatureUnit}` : " not recorded"}</small></strong>
+          <p className="meas-note">{latestTemperature ? `Latest read ${latestTemperature.date}` : "Record temperature with Add observation."}</p>
+        </div>
+        <div className="meas small-card bowed">
+          <div className="meas-label"><span>Days elapsed</span></div>
+          <strong className="meas-value">{day}</strong>
+          <p className="meas-note">{nextCheck ? `Check cadence · every ${nextCheck.intervalDays} days` : "No recurring check set"}</p>
+        </div>
+      </div>
+    ),
+  };
+  const menuSummaries = {
+    dates: batch.finishDate ? `Finish ${shortDate(batch.finishDate)}` : "Finish not set",
+    checks: `${batch.checks.length} scheduled`,
+    measurements: latestPh ? `pH ${latestPh.value} · day ${day}` : `Day ${day}`,
+  };
+
   return (
     <article className="batch-workspace">
-      <div className="design-detail-top"><button aria-label={`Back to ${backLabel}`} className="utility-circle utility-circle-dark design-back" onClick={onBack} type="button"><DesignIcon name="back" /></button><h2 className="sr-only">Batch details</h2><button aria-label="View batch dates" className="utility-circle utility-circle-dark" onClick={() => onDialog({ kind: "dates", batch })} type="button"><NavIcon destination="calendar" /></button><BatchMenu batchName={batch.name} checkCount={batch.checks.length} finishLabel={batch.finishDate ? `Finish ${shortDate(batch.finishDate)}` : "Finish not set"} muted={batch.notificationsMuted} onChecks={() => revealManagementSection("batch-check-editor")} onDates={() => revealManagementSection("batch-date-editor")} onDelete={() => onDelete(batch.id)} onDiscard={discardToolChanges} onToggleNotifications={toggleNotifications} onToggleTools={() => setManagementOpen((open) => !open)} toolsOpen={managementOpen} /></div>
+      <div className="design-detail-top"><button aria-label={`Back to ${backLabel}`} className="utility-circle utility-circle-dark design-back" onClick={onBack} type="button"><DesignIcon name="back" /></button><h2 className="sr-only">Batch details</h2><button aria-label="View batch dates" className="utility-circle utility-circle-dark" onClick={() => onDialog({ kind: "dates", batch })} type="button"><NavIcon destination="calendar" /></button><BatchMenu batchName={batch.name} feedback={toolFeedback} muted={batch.notificationsMuted} onDelete={() => onDelete(batch.id)} onDiscard={discardToolChanges} onToggleNotifications={toggleNotifications} summaries={menuSummaries} views={menuViews} /></div>
       <header className="bd-head">
         <BatchPhoto batch={batch} detail />
         <div className="bd-id"><h3>{batch.name}</h3><p>{batch.profileSnapshot.name}{batch.status !== "active" ? ` · ${statusLabel(batch.status)}` : ""}</p></div>
@@ -2393,7 +2424,7 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
                     <strong className="sr-only">{entry.kind === "ph" ? "pH reading" : entry.kind === "check" ? "Check completed" : entry.kind === "status" ? "Status change" : entry.kind[0].toUpperCase() + entry.kind.slice(1)}</strong>
                     <button aria-expanded={open} className="timeline-description" onClick={() => toggleEntry(entry.id)} type="button">{reading ? <><span className="sr-only">{text}</span><span aria-hidden="true">{entry.kind === "ph" ? `pH ${reading}` : reading}</span></> : text}{entry.kind === "ph" && entry.value >= 4.6 && <em>above 4.6</em>}{entry.kind === "ph" && phWarning(entry.value) && <em className="sr-only">{phWarning(entry.value)}</em>}</button>
                     {entry.kind === "photo" && <span className="timeline-photo-frame user-photo bowed"><BatchImage key={entry.dataUrl} source={entry.dataUrl} description={entry.caption || entry.name} userPhoto retryable /></span>}
-                    <div className="timeline-entry-actions" hidden={!managementOpen && !open}>
+                    <div className="timeline-entry-actions" hidden={!open}>
                       {entry.kind !== "check" && entry.kind !== "measurement" && <button aria-label={`Edit ${entry.kind === "ph" ? "pH" : entry.kind} from ${entry.date}`} className="glass" onClick={() => editEntry(entry)} type="button">Edit</button>}
                       <DeleteButton aria-label={`Delete ${entry.kind} from ${entry.date}`} className="glass" confirm={() => editing?.id !== entry.id || discardDraft()} onDelete={() => onChange(deleteTimelineEntry(batch, entry.id, Date.now()))}>Delete</DeleteButton>
                     </div>
@@ -2402,7 +2433,7 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
                 </div>;
               })}
             </div>
-            {batch.timelineTrash.length > 0 && <div className="timeline-trash bowed" hidden={!managementOpen}><strong>Recently deleted activity</strong>{batch.timelineTrash.map((entry) => <button key={entry.id} onClick={() => onChange(restoreTimelineEntry(batch, entry.id, Date.now()))} type="button">Restore {entry.kind} from {entry.date}</button>)}</div>}
+            {batch.timelineTrash.length > 0 && <div className="timeline-trash bowed"><strong>Recently deleted activity</strong>{batch.timelineTrash.map((entry) => <button key={entry.id} onClick={() => onChange(restoreTimelineEntry(batch, entry.id, Date.now()))} type="button">Restore {entry.kind} from {entry.date}</button>)}</div>}
           </section>
         </section>
         <section aria-labelledby="bd-tab-recipe" className="bd-pane" data-pane="recipe" id="bd-pane-recipe" role="tabpanel">
@@ -2415,106 +2446,8 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
         </section>
       </div>
       <div className="workbench">
-        <div className="wb-rail">
-      <section className="batch-management" hidden={!managementOpen} id="batch-management" aria-label="Batch management tools" ref={managementRef} onInvalid={(event) => captureFieldError(event, (id, message) => setToolErrors((previous) => ({ ...previous, [id]: message })))} onInput={(event) => { const id = (event.target as HTMLInputElement).id; setToolErrors((previous) => ({ ...previous, [id]: "" })); setToolFeedback(""); }}>
-      <header className="batch-tools-heading"><div><p className="eyebrow">This batch only</p><h3>Batch tools</h3><p>Adjust this preparation without changing its profile.</p></div><button className="design-quiet" onClick={(event) => discardToolChanges(event.currentTarget)} type="button">Discard tool changes</button></header>
-      <div className="batch-tools-shortcuts" role="group" aria-label="Batch tool shortcuts">
-        <button onClick={() => revealManagementSection("batch-date-editor")} type="button">Edit batch dates</button>
-        <button onClick={() => revealManagementSection("batch-check-editor")} type="button">Edit recurring checks</button>
-      </div>
-      <p className="batch-tool-feedback" role="status">{toolFeedback}</p>
-      <div className="batch-workspace-head">
-        <div className="batch-head-actions">
-          <button aria-label="Take photo" className="utility-circle utility-circle-dark batch-head-camera" onClick={takePhoto} type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24"><path d="M4 7h3l1.2-2h7.6L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></svg></button>
-          <button
-            aria-label={`Notifications for ${batch.name}`}
-            aria-pressed={!batch.notificationsMuted}
-            className="utility-circle utility-circle-dark utility-capsule batch-head-notifications"
-            onClick={toggleNotifications}
-            title={batch.notificationsMuted ? "Enable notifications for this batch" : "Mute notifications for this batch"}
-            type="button"
-          >
-            <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />{batch.notificationsMuted && <path d="M4 4l16 16" />}</svg>
-            <span>Notifications {batch.notificationsMuted ? "muted" : "on"}</span>
-          </button>
-          <button onClick={revealLogger} type="button">Open advanced logger</button>
-        </div>
-      </div>
-
-          <section className={`next-action bowed${isAttention ? " attention" : ""}`} aria-labelledby="next-action-heading">
-            <div className="next-action-icon"><StatusIcon status={isAttention ? "attention" : batch.status} /></div>
-            <div>
-              <p className="next-action-kick">{nextAction.kick}</p>
-              <h4 id="next-action-heading">{nextAction.title}</h4>
-              <p>{nextAction.body}</p>
-            </div>
-            {dueCheck && <button aria-label={`Complete ${dueCheck.name} check`} className="next-action-complete" onClick={() => onComplete(batch.id, dueCheck.id)} title={`Complete ${dueCheck.name}`} type="button"><span aria-hidden="true">✓</span></button>}
-          </section>
-
-          <section className="wb-panel bowed" aria-labelledby="measurements-heading">
-            <h4 id="measurements-heading">Key measurements <span>live batch data</span></h4>
-            <div className="meas-grid">
-              <div className={`meas small-card bowed${phOutsideZone ? " meas-alert" : ""}`}>
-                <div className="meas-label"><span>pH</span><span>zone {phRange}</span></div>
-                <strong className="meas-value">{latestPh?.value ?? "—"}<small>{latestPh ? ` · ${phZoneLabel(batch, latestPh.value) ?? "outside zone"}` : " · optional read"}</small></strong>
-                <div className="measurement-zone" aria-hidden="true"><span /><i className={phOutsideZone ? "out" : undefined} style={{ left: `${phPosition}%` }} /></div>
-                <p className="meas-note">{latestPh ? `Latest read ${latestPh.date}` : "Add a pH reading in the log below."}</p>
-              </div>
-              <div className={`meas small-card bowed${temperatureAlert}`}>
-                <div className="meas-label"><span>Temperature</span><span>range {temperatureRangeLabel}</span></div>
-                <strong className="meas-value">{latestTemperature ? displayTemperature(latestTemperature.value, units) : "—"}<small>{latestTemperature ? ` ${temperatureUnit}` : " not recorded"}</small></strong>
-                <p className="meas-note">{latestTemperature ? `Latest read ${latestTemperature.date}` : "Record temperature in the log below."}</p>
-              </div>
-              <div className="meas small-card bowed">
-                <div className="meas-label"><span>Days elapsed</span></div>
-                <strong className="meas-value">{day}</strong>
-                <p className="meas-note">{nextCheck ? `Check cadence · every ${nextCheck.intervalDays} days` : "No recurring check set"}</p>
-              </div>
-            </div>
-          </section>
-
-        <section className="batch-components-shell" aria-label="Batch configuration components">
-          <div className="batch-components-grid">
-            <article className="batch-component-card bowed" aria-labelledby="finish-heading" id="batch-date-editor">
-              <header className="batch-component-header"><h4 id="finish-heading">Batch dates</h4><span className="batch-component-step" aria-hidden="true">01</span></header>
-              <p className="component-empty">Started <time dateTime={batch.startDate}>{shortDate(batch.startDate)}</time> · {statusLabel(batch.status)}</p>
-              <label className="component-field"><span>Finish date</span><input {...fieldErrorProps(toolErrors, "batch-finish-date")} onChange={(event) => { if (event.target.reportValidity()) { onChange(setFinishDate(batch, event.target.value, localDate())); setToolFeedback("Finish date saved. Batch status and check scheduling updated."); } }} required type="date" value={batch.finishDate ?? ""} /><FieldError errors={toolErrors} id="batch-finish-date" /></label>
-              <p className="component-empty">Saves immediately. A future finish date returns this batch to active; on its finish date it becomes ready.</p>
-            </article>
-
-            <article className="batch-component-card bowed" aria-label={`${batch.name} checks`} id="batch-check-editor" tabIndex={-1}>
-              <header className="batch-component-header"><h4>Recurring checks</h4><button className="component-button component-button-quiet" disabled={batch.status !== "active"} onClick={() => { setAddingCheck(true); setCheckError(""); }} ref={addCheckRef} type="button">Add check</button></header>
-              <p className="component-check-state">{batch.status === "active" ? "Intervals save immediately. New checks count from today and belong only to this batch." : "Checks paused. Adding checks and changing intervals are unavailable until this batch is active. Names and removal remain available."}</p>
-              {checkError && <p className="notice" id="batch-check-error" role="alert">{checkError}</p>}
-              {batch.checks.length === 0 && !addingCheck && <p className="component-empty">No recurring checks yet.</p>}
-              {batch.checks.map((check) => {
-                const due = dueBatchChecks(batch, localDate()).find(({ id }) => id === check.id);
-                return (
-                  <div className="component-check" key={check.id}>
-                    <label className="component-field"><span>Check name</span><input {...checkErrorProps(`name:${check.id}`)} aria-label={`Check name: ${check.name}`} onChange={(event) => { managementDrafts.current.add(`check:${check.id}`); setCheckDrafts({ ...checkDrafts, [check.id]: event.target.value }); setCheckError(""); }} value={checkDrafts[check.id] ?? check.name} /></label>
-                    <div className="component-check-meta">
-                      <label className="component-field"><span>Next</span><input aria-label={`${check.name} next date`} readOnly type="date" value={check.nextDueDate} /></label>
-                      <label className="component-field"><span>Every (days)</span><input {...checkErrorProps(`interval:${check.id}`)} aria-label={`${check.name} interval days`} disabled={batch.status !== "active"} min="1" onChange={(event) => { try { onChange(adjustBatchCheck(batch, check.id, Number(event.target.value), localDate())); setCheckError(""); setToolFeedback("Check interval saved. Next date recalculated."); } catch (error) { setCheckErrorField(`interval:${check.id}`); setCheckError((error as Error).message); } }} step="1" type="number" value={check.intervalDays} /></label>
-                    </div>
-                    <p className="component-check-status">{batch.status === "active" ? `${due?.overdue ? "Overdue" : due ? "Due" : "Next"} ${check.nextDueDate}` : "Paused"}</p>
-                    <div className="component-check-actions"><button className="component-button" onClick={() => saveCheckName(check.id, check.name)} type="button">Save name</button><button className="component-remove" aria-label={`Remove ${check.name}`} onClick={() => { if (managementDrafts.current.has(`check:${check.id}`) && !window.confirm("Discard the unsaved name and remove this check?")) return; managementDrafts.current.delete(`check:${check.id}`); setCheckDrafts(({ [check.id]: _removed, ...rest }) => rest); onChange(removeBatchCheck(batch, check.id)); setCheckError(""); setToolFeedback(`${check.name} removed. Existing completion history kept.`); managementRef.current?.querySelector<HTMLElement>("#batch-check-editor")?.focus({ preventScroll: true }); }} type="button">Remove</button></div>
-                  </div>
-                );
-              })}
-              {addingCheck && <form className="component-check component-new-check" onChange={() => managementDrafts.current.add("new-check")} onSubmit={saveNewCheck}>
-                <label className="component-field"><span>Check name</span><input {...fieldErrorProps(toolErrors, "batch-new-check-name")} aria-describedby={checkError && checkErrorField === "new" ? "batch-check-error" : toolErrors["batch-new-check-name"] ? "batch-new-check-name-error" : undefined} aria-invalid={checkError && checkErrorField === "new" || toolErrors["batch-new-check-name"] ? true : undefined} autoFocus onChange={(event) => { setNewCheckName(event.target.value); setCheckError(""); }} placeholder="e.g. Taste and smell" required value={newCheckName} /><FieldError errors={toolErrors} id="batch-new-check-name" /></label>
-                <label className="component-field"><span>Every (days)</span><input {...fieldErrorProps(toolErrors, "batch-new-check-interval")} disabled={batch.status !== "active"} min="1" onChange={(event) => setNewCheckInterval(event.target.value)} required step="1" type="number" value={newCheckInterval} /><FieldError errors={toolErrors} id="batch-new-check-interval" /></label>
-                <div className="component-check-actions"><button className="component-button" disabled={batch.status !== "active"} type="submit">Add recurring check</button><button className="component-remove" onClick={() => { if (!managementDrafts.current.has("new-check") || window.confirm("Discard this unsaved recurring check?")) { managementDrafts.current.delete("new-check"); setAddingCheck(false); setNewCheckName(""); setNewCheckInterval("7"); setCheckError(""); focusAddCheck(); } }} type="button">Cancel</button></div>
-              </form>}
-            </article>
-          </div>
-        </section>
-        <section className="batch-tools-danger bowed" aria-label="Batch deletion"><div><h4>Delete this batch</h4><p>Move it to Recently deleted in Settings. You can restore it for seven days.</p></div><DeleteButton confirm={() => window.confirm(`Move ${batch.name} to Recently deleted? It can be restored for seven days.`)} onDelete={() => onDelete(batch.id)}>Delete batch</DeleteButton></section>
-      </section>
-        </div>
-
         <div className="wb-main">
-          <section className="wb-panel activity-logger" aria-labelledby="activity-logger-heading" hidden={!managementOpen && !loggerModal}>
+          <section className="wb-panel activity-logger" aria-labelledby="activity-logger-heading" hidden={!loggerModal}>
             <div className={loggerModal ? "activity-logger-card" : "activity-logger-card bowed"}>
             <h2 hidden={loggerModal} id="activity-logger-heading">Log {loggerKind === "ph" ? "pH reading" : loggerKind === "status" ? "status change" : loggerKind}</h2>
             <dialog aria-labelledby={loggerModal ? "observation-dialog-title" : undefined} className={`observation-logger${loggerModal ? " station-dialog bowed-clip" : " inline-logger"}`} onCancel={(event) => { event.preventDefault(); dismissLogger(); }} onClose={(event) => { if (!event.currentTarget.open && modal.current) dismissLogger(); }} ref={dialogRef} role={loggerModal ? "dialog" : "presentation"}>

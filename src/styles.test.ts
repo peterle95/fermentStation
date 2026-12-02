@@ -86,7 +86,7 @@ describe("Swipe-derived design contract", () => {
       }
     }
     expect(styles).not.toMatch(/--bg:|--accent:/);
-    for (const layer of ["editor", "component"]) {
+    for (const layer of ["editor"]) {
       const definitions = [...styles.matchAll(new RegExp(`--${layer}-[\\w-]+: ([^;]+);`, "g"))];
       expect(definitions.length).toBeGreaterThan(5);
       expect(definitions.every(([, value]) => /^var\(--colour-[\w-]+\)$/.test(value))).toBe(true);
@@ -99,7 +99,7 @@ describe("Swipe-derived design contract", () => {
   });
 
   it("paints avatar and emblem circles in the board's second lilac", () => {
-    for (const selector of [".design-avatar", ".queue-icon, .design-check-symbol, .next-action-icon"]) {
+    for (const selector of [".design-avatar", ".queue-icon, .design-check-symbol"]) {
       expect(rule(selector)).toContain("background: var(--colour-emblem)");
     }
   });
@@ -138,7 +138,7 @@ describe("Swipe-derived design contract", () => {
     expect(rule("input, select, textarea")).toContain("min-height: var(--input-height)");
     expect(rule("textarea")).toContain("border-radius: var(--radius-line)");
     // The dialog sheet takes the measured sheet inset instead (see "sheet and field on black").
-    for (const selector of [".batch-component-card", ".settings-card", ".profile-card", ".profile-editor-section"]) {
+    for (const selector of [".settings-card", ".profile-card", ".profile-editor-section"]) {
       expect(rule(selector)).toContain("var(--card-padding)");
     }
   });
@@ -341,10 +341,10 @@ describe("bowed outline primitive (docs/design/swipe-component-spec.md §2)", ()
   // Gap 1 of the spec: every large card takes its silhouette from the primitive.
   const bowedCards = [
     "design-batch-card", "design-summary", "profile-card", "profile-editor-section",
-    "profile-editor-head", "calendar-panel", "settings-card", "batch-component-card", "summary-row", "small-card",
+    "profile-editor-head", "calendar-panel", "settings-card", "summary-row", "small-card",
     // Ticket 12: the former rounded rectangles.
-    "app-loading", "empty-state", "ios-install-guide", "design-tip", "design-input-summary", "next-action", "wb-panel",
-    "batch-tools-danger", "profile-overview-intro", "start-batch-basics", "profile-editor-card",
+    "app-loading", "empty-state", "ios-install-guide", "design-tip", "design-input-summary",
+    "profile-overview-intro", "start-batch-basics", "profile-editor-card",
     // Ticket 13: the inline observation logger's card (bowed only while inline).
     "activity-logger-card",
     // Variant B batch details (prototypes/batch_details): the due check, the pH card and the two mini readings.
@@ -363,7 +363,6 @@ describe("bowed outline primitive (docs/design/swipe-component-spec.md §2)", ()
     // The detail photo frame is bowed (ticket 19): its colour is --fill, never a box of its own.
     expect(app).toContain('style={detail && !photo ? { "--fill": visual.color } as CSSProperties : undefined}');
     expect(rule(".design-detail-photo")).not.toMatch(/border|background/);
-    expect(rule(".batch-tools-danger")).toContain("--stroke-w: var(--stroke-width)");
     expect(app).not.toMatch(/className="[^"]*\bactivity-logger\b[^"]*\bbowed\b/);
   });
 
@@ -521,7 +520,7 @@ describe("responsive workflow safeguards", () => {
     expect(rule(".design-selected .design-dashboard", singlePane)).toContain("display: none");
     expect(rule(".design-selected .design-detail", singlePane)).toContain("display: block");
     expect(rule(".design-selected .design-detail", singlePane)).toContain("var(--safe-bottom)");
-    expect(rule(".workbench, .wb-rail, .wb-main")).toContain("display: contents");
+    expect(rule(".workbench, .wb-main")).toContain("display: contents");
   });
 
   it("keeps narrow calendar targets inside the calendar screen's own box rather than overflowing it", () => {
@@ -770,9 +769,6 @@ describe("utility circles and search field (swipe-rework-log.md, ticket 4; spec 
     expect(app).toContain('className="utility-circle utility-circle-dark profile-editor-icon-button"');
     for (const tag of tags) expect(tag).toMatch(/className="utility-circle(?: utility-circle-dark)?(?: [\w-]+)*"/);
     expect(app).not.toMatch(/["\s]icon-button\b/);
-    // The notifications toggle keeps its visible state word, so it is the capsule form of the same primitive.
-    const notifications = app.slice(app.indexOf('className="utility-circle utility-circle-dark utility-capsule batch-head-notifications"'));
-    expect(notifications.slice(0, notifications.indexOf("</button>"))).toContain('<span>Notifications {batch.notificationsMuted ? "muted" : "on"}</span>');
   });
 
   it("paints white circles with ink, dark circles with white glyphs, and pressed or current circles lime with ink", () => {
@@ -1811,7 +1807,7 @@ describe("last small boxes on board primitives, one-line sidebar label, selected
   });
 
   it("makes the timeline trash and storage recovery bowed boxes with their colour as --fill", () => {
-    expect(app).toContain('<div className="timeline-trash bowed" hidden={!managementOpen}>');
+    expect(app).toContain('<div className="timeline-trash bowed">');
     expect(app.match(/className="settings-recovery bowed"/g)).toHaveLength(3);
     expect(app).not.toMatch(/className="settings-recovery"/);
     for (const declaration of ["--fill: var(--colour-surface-inverse)", "--stroke: currentColor", "--stroke-w: var(--stroke-width)"]) expect(rule(".timeline-trash")).toContain(declaration);
