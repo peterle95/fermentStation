@@ -823,12 +823,7 @@ export function App() {
     saveProfiles(exists ? updateProfile(profileState, profile) : addProfile(profileState, profile));
   }
 
-  if (!webReady) return (
-    <div className="app-loading bowed" role="status">
-      <GooeyLoader aria-hidden="true" role={undefined} aria-label={undefined} />
-      <p>Loading saved data…</p>
-    </div>
-  );
+  if (!webReady) return <GooeyLoader className="app-loading" aria-label="Loading saved data" borderColor="var(--colour-text-inverse)" />;
 
   return (
     <div className={`app-shell new-design${openBatchId && showPhoneDetail ? " has-open-batch" : ""}${editingProfileId && shell.destination === "profiles" ? " profile-editor-shell" : ""}`}>
