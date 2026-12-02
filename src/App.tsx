@@ -82,6 +82,7 @@ import { captureNativePhoto, isNativeCameraAvailable, listenForRestoredCameraPho
 import { StaggeredMenu } from "./components/StaggeredMenu";
 import PillNav from "./components/PillNav";
 import GlassSurface from "./components/GlassSurface";
+import { GooeyLoader } from "./components/GooeyLoader";
 import RubberSegment from "./components/RubberSegment";
 import stationLogoUrl from "./assets/station-logo.svg";
 import stationLogoSvg from "./assets/station-logo.svg?raw";
@@ -822,7 +823,12 @@ export function App() {
     saveProfiles(exists ? updateProfile(profileState, profile) : addProfile(profileState, profile));
   }
 
-  if (!webReady) return <p className="app-loading bowed" role="status">Loading saved data…</p>;
+  if (!webReady) return (
+    <div className="app-loading bowed" role="status">
+      <GooeyLoader aria-hidden="true" role={undefined} aria-label={undefined} />
+      <p>Loading saved data…</p>
+    </div>
+  );
 
   return (
     <div className={`app-shell new-design${openBatchId && showPhoneDetail ? " has-open-batch" : ""}${editingProfileId && shell.destination === "profiles" ? " profile-editor-shell" : ""}`}>
