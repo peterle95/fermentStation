@@ -82,6 +82,8 @@ import { captureNativePhoto, isNativeCameraAvailable, listenForRestoredCameraPho
 import { StaggeredMenu } from "./components/StaggeredMenu";
 import PillNav from "./components/PillNav";
 import GlassSurface from "./components/GlassSurface";
+import { DeleteButton } from "./components/DeleteButton";
+import { BatchMenu } from "./components/BatchMenu";
 import { GooeyLoader } from "./components/GooeyLoader";
 import RubberSegment from "./components/RubberSegment";
 import stationLogoUrl from "./assets/station-logo.svg";
@@ -123,7 +125,7 @@ function NavIcon({ destination }: { destination: Destination }) {
   return <DesignIcon name="user" />;
 }
 
-function DesignIcon({ name }: { name: "leaf" | "jar" | "search" | "sort" | "plus" | "bell" | "user" | "sparkles" | "temp" | "clock" | "back" | "check" | "book" | "drop" | "settings" | "close" | "arrow" | "more" | "note" | "photo" | "ph" | "cal" }) {
+function DesignIcon({ name }: { name: "leaf" | "jar" | "search" | "sort" | "plus" | "bell" | "user" | "sparkles" | "temp" | "clock" | "back" | "check" | "book" | "drop" | "settings" | "close" | "arrow" | "note" | "photo" | "ph" | "cal" }) {
   const paths = {
     leaf: "M19 3C9 3 3 7 5 14c2 6 12 6 14-11ZM4 21 15 9m-6 6 6 1",
     jar: "M7 7c0 3-2 3-2 6v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6c0-3-2-3-2-6M5 12h14M5 16h14",
@@ -142,13 +144,12 @@ function DesignIcon({ name }: { name: "leaf" | "jar" | "search" | "sort" | "plus
     book: "M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15",
     drop: "M12 2S4 11 4 15a8 8 0 0 0 16 0c0-4-8-13-8-13Z",
     settings: "m9 3-1 3-3 1-2 5 2 5 3 1 1 3h6l1-3 3-1 2-5-2-5-3-1-1-3ZM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
-    more: "M5.5 12h.01M12 12h.01M18.5 12h.01",
     note: "M6 3.5h8.5l3.5 3.5v13.5H6zM9 11h6M9 15h6",
     photo: "M3.5 8h3.5l2-3h6l2 3h3.5v11.5h-17zM12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z",
     ph: "M12 3.5s6 6.6 6 10.5a6 6 0 0 1-12 0c0-3.9 6-10.5 6-10.5z",
     cal: "M4 6.5h16V20H4zM4 10h16M8 3.5v5M16 3.5v5",
   };
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === "more" ? "3.2" : "1.6"} strokeLinecap="round" strokeLinejoin="round">{name === "jar" && <rect x="6" y="3" width="12" height="4" rx="1.5" />}<path d={paths[name]} />{name === "temp" && <circle cx="12" cy="18" r="1" />}</svg>;
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{name === "jar" && <rect x="6" y="3" width="12" height="4" rx="1.5" />}<path d={paths[name]} />{name === "temp" && <circle cx="12" cy="18" r="1" />}</svg>;
 }
 
 const stationLogoWhiteUrl = `data:image/svg+xml,${encodeURIComponent(stationLogoSvg.replace('fill="#1c1e22"', 'fill="#ffffff"'))}`;
@@ -2178,7 +2179,12 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
     finish();
   }
 
-  function discardToolChanges(event: React.MouseEvent<HTMLButtonElement>) {
+  function toggleNotifications() {
+    onChange({ ...batch, notificationsMuted: !batch.notificationsMuted });
+    setToolFeedback(batch.notificationsMuted ? "Batch notifications enabled, subject to device notification settings." : "Batch notifications muted.");
+  }
+
+  function discardToolChanges(returnFocus: HTMLElement) {
     if (managementDrafts.current.size && !window.confirm("Discard unsaved tool changes? Saved batch values and observations will stay intact.")) return;
     managementRef.current?.querySelectorAll("form").forEach((form) => form.reset());
     managementDrafts.current.clear();
@@ -2189,7 +2195,7 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
     setCheckError("");
     setToolErrors({});
     setToolFeedback("Unsaved tool changes discarded. Saved values kept.");
-    event.currentTarget.focus({ preventScroll: true });
+    returnFocus.focus({ preventScroll: true });
   }
 
   function editEntry(entry: TimelineEntry) {
@@ -2328,7 +2334,7 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
 
   return (
     <article className="batch-workspace">
-      <div className="design-detail-top"><button aria-label={`Back to ${backLabel}`} className="utility-circle utility-circle-dark design-back" onClick={onBack} type="button"><DesignIcon name="back" /></button><h2 className="sr-only">Batch details</h2><button aria-label="View batch dates" className="utility-circle utility-circle-dark" onClick={() => onDialog({ kind: "dates", batch })} type="button"><NavIcon destination="calendar" /></button><button aria-controls="batch-management" aria-expanded={managementOpen} aria-label="More batch tools" className="utility-circle utility-circle-dark" onClick={() => setManagementOpen((open) => !open)} type="button"><DesignIcon name="more" /></button></div>
+      <div className="design-detail-top"><button aria-label={`Back to ${backLabel}`} className="utility-circle utility-circle-dark design-back" onClick={onBack} type="button"><DesignIcon name="back" /></button><h2 className="sr-only">Batch details</h2><button aria-label="View batch dates" className="utility-circle utility-circle-dark" onClick={() => onDialog({ kind: "dates", batch })} type="button"><NavIcon destination="calendar" /></button><BatchMenu batchName={batch.name} checkCount={batch.checks.length} finishLabel={batch.finishDate ? `Finish ${shortDate(batch.finishDate)}` : "Finish not set"} muted={batch.notificationsMuted} onChecks={() => revealManagementSection("batch-check-editor")} onDates={() => revealManagementSection("batch-date-editor")} onDelete={() => onDelete(batch.id)} onDiscard={discardToolChanges} onToggleNotifications={toggleNotifications} onToggleTools={() => setManagementOpen((open) => !open)} toolsOpen={managementOpen} /></div>
       <header className="bd-head">
         <BatchPhoto batch={batch} detail />
         <div className="bd-id"><h3>{batch.name}</h3><p>{batch.profileSnapshot.name}{batch.status !== "active" ? ` · ${statusLabel(batch.status)}` : ""}</p></div>
@@ -2390,7 +2396,7 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
                     {entry.kind === "photo" && <span className="timeline-photo-frame user-photo bowed"><BatchImage key={entry.dataUrl} source={entry.dataUrl} description={entry.caption || entry.name} userPhoto retryable /></span>}
                     <div className="timeline-entry-actions" hidden={!managementOpen && !open}>
                       {entry.kind !== "check" && entry.kind !== "measurement" && <button aria-label={`Edit ${entry.kind === "ph" ? "pH" : entry.kind} from ${entry.date}`} className="glass" onClick={() => editEntry(entry)} type="button">Edit</button>}
-                      <button aria-label={`Delete ${entry.kind} from ${entry.date}`} className="glass" onClick={() => { if (editing?.id === entry.id && !discardDraft()) return; onChange(deleteTimelineEntry(batch, entry.id, Date.now())); }} type="button">Delete</button>
+                      <DeleteButton aria-label={`Delete ${entry.kind} from ${entry.date}`} className="glass" confirm={() => editing?.id !== entry.id || discardDraft()} onDelete={() => onChange(deleteTimelineEntry(batch, entry.id, Date.now()))}>Delete</DeleteButton>
                     </div>
                   </div>
                   <time dateTime={entry.date}>{shortDate(entry.date)}</time>
@@ -2412,7 +2418,7 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
       <div className="workbench">
         <div className="wb-rail">
       <section className="batch-management" hidden={!managementOpen} id="batch-management" aria-label="Batch management tools" ref={managementRef} onInvalid={(event) => captureFieldError(event, (id, message) => setToolErrors((previous) => ({ ...previous, [id]: message })))} onInput={(event) => { const id = (event.target as HTMLInputElement).id; setToolErrors((previous) => ({ ...previous, [id]: "" })); setToolFeedback(""); }}>
-      <header className="batch-tools-heading"><div><p className="eyebrow">This batch only</p><h3>Batch tools</h3><p>Adjust this preparation without changing its profile.</p></div><button className="design-quiet" onClick={discardToolChanges} type="button">Discard tool changes</button></header>
+      <header className="batch-tools-heading"><div><p className="eyebrow">This batch only</p><h3>Batch tools</h3><p>Adjust this preparation without changing its profile.</p></div><button className="design-quiet" onClick={(event) => discardToolChanges(event.currentTarget)} type="button">Discard tool changes</button></header>
       <div className="batch-tools-shortcuts" role="group" aria-label="Batch tool shortcuts">
         <button onClick={() => revealManagementSection("batch-date-editor")} type="button">Edit batch dates</button>
         <button onClick={() => revealManagementSection("batch-check-editor")} type="button">Edit recurring checks</button>
@@ -2425,7 +2431,7 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
             aria-label={`Notifications for ${batch.name}`}
             aria-pressed={!batch.notificationsMuted}
             className="utility-circle utility-circle-dark utility-capsule batch-head-notifications"
-            onClick={() => { onChange({ ...batch, notificationsMuted: !batch.notificationsMuted }); setToolFeedback(batch.notificationsMuted ? "Batch notifications enabled, subject to device notification settings." : "Batch notifications muted."); }}
+            onClick={toggleNotifications}
             title={batch.notificationsMuted ? "Enable notifications for this batch" : "Mute notifications for this batch"}
             type="button"
           >
@@ -2504,7 +2510,7 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, visible, onCh
             </article>
           </div>
         </section>
-        <section className="batch-tools-danger bowed" aria-label="Batch deletion"><div><h4>Delete this batch</h4><p>Move it to Recently deleted in Settings. You can restore it for seven days.</p></div><button onClick={() => { if (window.confirm(`Move ${batch.name} to Recently deleted? It can be restored for seven days.`)) onDelete(batch.id); }} type="button">Delete batch</button></section>
+        <section className="batch-tools-danger bowed" aria-label="Batch deletion"><div><h4>Delete this batch</h4><p>Move it to Recently deleted in Settings. You can restore it for seven days.</p></div><DeleteButton confirm={() => window.confirm(`Move ${batch.name} to Recently deleted? It can be restored for seven days.`)} onDelete={() => onDelete(batch.id)}>Delete batch</DeleteButton></section>
       </section>
         </div>
 
@@ -2700,7 +2706,6 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }
   }
 
   function remove(profile: FermentationProfile) {
-    if (!window.confirm(`Delete ${profile.name}? This cannot be undone. Existing batches keep their profile snapshot.`)) return;
     onDelete(profile.id);
     draft.dirty.current = false;
     closeEditor();
@@ -2880,7 +2885,7 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }
 
               {errors.length > 0 && <div className="notice" role="alert">{errors.join(" ")}</div>}
               <div className="profile-editor-actions">
-                {profiles.some(({ id }) => id === editing.id) && <div className="profile-editor-manage"><button aria-label={`Duplicate ${editing.name}`} className="profile-editor-button" onClick={() => duplicate(editing)} type="button">Duplicate</button><button aria-label={`Delete ${editing.name}`} className="profile-editor-button" onClick={() => remove(editing)} type="button">Delete</button></div>}
+                {profiles.some(({ id }) => id === editing.id) && <div className="profile-editor-manage"><button aria-label={`Duplicate ${editing.name}`} className="profile-editor-button" onClick={() => duplicate(editing)} type="button">Duplicate</button><DeleteButton aria-label={`Delete ${editing.name}`} className="profile-editor-button" confirm={() => window.confirm(`Delete ${editing.name}? This cannot be undone. Existing batches keep their profile snapshot.`)} onDelete={() => remove(editing)}>Delete</DeleteButton></div>}
                 <button aria-label="Cancel" className="profile-editor-text-button" onClick={closeEditor} type="button">Cancel changes</button>
                 <button className="profile-editor-button primary" type="submit">Save profile <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button>
               </div>
