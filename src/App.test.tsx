@@ -75,22 +75,45 @@ function newBatchSubmit() {
   return within(screen.getByRole("dialog", { name: "Start a batch" })).getByRole("button", { name: "Start a batch" });
 }
 
-/** Whether the batch detail's full tools section is showing. */
-function batchToolsShown() {
-  return !document.getElementById("batch-management")!.hidden;
-}
-
-/** Opens the batch menu and presses its "All batch tools" row, which shows or hides the full tools section. */
-function toggleBatchTools() {
+/** Opens the selected batch's observation dialog on the advanced logger (the batch detail has no inline logger). */
+function openAdvancedLogger() {
   const detail = within(screen.getByRole("complementary", { name: "Selected batch" }));
-  fireEvent.click(detail.getByRole("button", { name: "Batch menu" }));
-  fireEvent.click(detail.getByRole("button", { name: /^All batch tools/ }));
+  fireEvent.click(detail.getByRole("button", { name: "Add observation" }));
+  const dialog = screen.getByRole("dialog");
+  const advanced = within(dialog).queryByRole("button", { name: "Advanced options" });
+  if (advanced) fireEvent.click(advanced);
+  return dialog;
 }
 
-function openBatchTools() {
-  if (!batchToolsShown()) toggleBatchTools();
-  expect(batchToolsShown()).toBe(true);
-  return within(screen.getByRole("complementary", { name: "Selected batch" })).getByRole("region", { name: "Batch management tools" });
+/** Opens the batch menu and drills into one of its tools ("Batch dates", "Recurring checks", "Key measurements"). */
+function openMenuView(name: "Batch dates" | "Recurring checks" | "Key measurements") {
+  const detail = within(screen.getByRole("complementary", { name: "Selected batch" }));
+  const toggle = detail.getByRole("button", { name: "Batch menu" });
+  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+  const menu = document.getElementById("batch-menu")!;
+  const back = within(menu).queryByRole("button", { name: "Back to batch menu" });
+  if (back) fireEvent.click(back);
+  fireEvent.click(within(menu).getByRole("button", { name: new RegExp(`^${name}`) }));
+  return menu;
+}
+
+/** Logs a status change for the selected batch through the observation dialog's advanced form. */
+function logStatus(status: string) {
+  const dialog = within(openAdvancedLogger());
+  fireEvent.click(dialog.getByRole("button", { name: "Status change" }));
+  fireEvent.change(dialog.getByLabelText("Activity status"), { target: { value: status } });
+  fireEvent.click(dialog.getByRole("button", { name: "Log activity" }));
+}
+
+/** Expands every collapsed journal entry so its Edit and Delete buttons are in the accessibility tree. */
+function expandJournal() {
+  for (const entry of document.querySelectorAll<HTMLButtonElement>('.timeline-description[aria-expanded="false"]')) fireEvent.click(entry);
+}
+
+/** Opens the observation dialog on the advanced photo form through the detail's "Log photo" shortcut. */
+function openPhotoLogger() {
+  fireEvent.click(within(screen.getByRole("complementary", { name: "Selected batch" })).getByRole("button", { name: "Log photo" }));
+  return screen.getByRole("dialog");
 }
 
 /**
@@ -275,13 +298,15 @@ describe("batch workflow", () => {
     const second = createBatch(profile, { id: "second", name: "Second jar", startDate: today });
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([first, second])));
     render(<App />);
-    openBatchTools();
+    openAdvancedLogger();
     fireEvent.click(screen.getByRole("button", { name: "Photo" }));
     const file = screen.getByLabelText("Photo") as HTMLInputElement;
     const selected = new File(["photo"], "unsaved.jpg", { type: "image/jpeg" });
     fireEvent.change(file, { target: { files: [selected] } });
     const context = screen.getByLabelText("Activity context") as HTMLTextAreaElement;
     fireEvent.change(context, { target: { value: "Keep this draft" } });
+    expandJournal();
+    fireEvent.click(screen.getByRole("button", { name: "Batch menu" }));
     context.focus();
     vi.mocked(window.confirm).mockReturnValue(false);
     for (const action of ["Open Second jar", `Edit note from ${today}`, "Delete batch", "Discard draft"]) {
@@ -350,10 +375,9 @@ describe("batch workflow", () => {
     const oldWidth = window.innerWidth;
     try {
       render(<App />);
-      openBatchTools();
       const form = document.querySelector("#batch-activity-form");
       for (const discard of [false, true]) {
-        fireEvent.click(within(screen.getByRole("region", { name: "Batch management tools" })).getByRole("button", { name: "Take photo" }));
+        fireEvent.click(within(openPhotoLogger()).getByRole("button", { name: "Take photo" }));
         for (const width of [1440, 1024, 1023, 600, 390]) {
           Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
           fireEvent(window, new Event("resize"));
@@ -368,7 +392,7 @@ describe("batch workflow", () => {
         }
       }
       capture.mockRejectedValueOnce(new Error("Permission denied"));
-      fireEvent.click(within(screen.getByRole("region", { name: "Batch management tools" })).getByRole("button", { name: "Take photo" }));
+      fireEvent.click(within(openPhotoLogger()).getByRole("button", { name: "Take photo" }));
       await act(async () => {});
       expect(within(form as HTMLElement).getByRole("alert").textContent).toContain("Camera unavailable: Permission denied");
       expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0].timeline).toEqual([]);
@@ -386,7 +410,7 @@ describe("batch workflow", () => {
     const read = vi.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function (this: FileReader) { reader = this; });
     try {
       render(<App />);
-      openBatchTools();
+      openAdvancedLogger();
       fireEvent.click(screen.getByRole("button", { name: "Photo" }));
       const file = screen.getByLabelText("Photo") as HTMLInputElement;
       const selected = new File(["bytes"], "unreadable.jpg", { type: "image/jpeg" });
@@ -409,7 +433,7 @@ describe("batch workflow", () => {
     const read = vi.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function (this: FileReader) { reader = this; });
     try {
       render(<App />);
-      openBatchTools();
+      openAdvancedLogger();
       fireEvent.click(screen.getByRole("button", { name: "Photo" }));
       const file = screen.getByLabelText("Photo") as HTMLInputElement;
       fireEvent.change(file, { target: { files: [new File(["bytes"], "abandoned.jpg", { type: "image/jpeg" })] } });
@@ -558,6 +582,7 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next month" }));
     const month = screen.getByRole("grid").getAttribute("aria-label");
     fireEvent.click(screen.getByRole("button", { name: `Open Return jar for ${batch.finishDate}` }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Open Return jar" }));
     fireEvent.click(screen.getByRole("button", { name: "Back to Calendar" }));
     expect(screen.getByRole("grid").getAttribute("aria-label")).toBe(month);
     fireEvent.click(screen.getByRole("button", { name: "Checks" }));
@@ -585,6 +610,7 @@ describe("batch workflow", () => {
       const trigger = screen.getByRole("button", { name: `Choose a batch for ${finishDate}` });
       trigger.focus();
       fireEvent.click(trigger);
+      if (calendar) fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Preview First" }));
       const choice = within(screen.getByRole("dialog")).getByRole("button", { name: "Open First" });
       choice.focus();
       fireEvent.click(choice);
@@ -594,7 +620,8 @@ describe("batch workflow", () => {
     }
   });
 
-  it("keeps advanced management out of the default accessibility tree and opens all tools explicitly", () => {
+  it("keeps batch tools in the menu card and drills into one tool at a time, so the detail ends at Add observation", () => {
+    reduceMotion();
     const today = localDateForTest();
     const profile = { ...createProfileState().profiles[0], inputs: [{ name: "Tea", unit: "l" as const }], calculations: [{ name: "Sugar", unit: "g" as const, input: "Tea", amount: 5, per: 1, instruction: "Dissolve it in your {input} of tea.", reason: "5 g for each litre of tea" }], checks: [{ name: "Taste", intervalDays: 2 }] };
     const batch = createBatch(profile, { id: "jar", startDate: today });
@@ -607,34 +634,39 @@ describe("batch workflow", () => {
     expect(menuToggle.getAttribute("aria-expanded")).toBe("false");
     expect(menuToggle.closest(".design-detail-top")).toBeTruthy();
     expect(menuToggle.getAttribute("aria-controls")).toBe("batch-menu");
-    for (const name of ["Take photo", "Delete batch", `Edit note from ${today}`, "Log activity"]) {
+    for (const name of ["Take photo", "Delete batch", `Edit note from ${today}`, "Log activity", "Add check"]) {
       expect(detail.queryByRole("button", { name })).toBeNull();
     }
-    expect(detail.queryByRole("heading", { name: /Key measurements/ })).toBeNull();
-    expect(detail.queryByRole("region", { name: "Batch configuration components" })).toBeNull();
+    expect(detail.queryByLabelText("Finish date")).toBeNull();
+    expect(document.querySelector(".meas-grid, .batch-management, .wb-panel:not(.activity-logger)")).toBeNull();
     expect(detail.getByText("Real note")).toBeTruthy();
     expect(detail.getByRole("heading", { name: /Batch timeline/ }).tagName).toBe("H3");
     expect(detail.getByText("Note", { selector: ".timeline-entry strong" })).toBeTruthy();
+    fireEvent.click(detail.getByRole("button", { name: "Real note" }));
+    expect(detail.getByRole("button", { name: `Edit note from ${today}` })).toBeTruthy();
     menuToggle.focus();
     fireEvent.click(menuToggle); // native keyboard activation dispatches click too
-    expect(menuToggle.getAttribute("aria-expanded")).toBe("true");
-    const allTools = detail.getByRole("button", { name: /^All batch tools/ });
-    expect(allTools.getAttribute("aria-controls")).toBe("batch-management");
-    expect(allTools.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(allTools);
-    expect(menuToggle.getAttribute("aria-expanded")).toBe("false");
-    expect(batchToolsShown()).toBe(true);
-    for (const name of ["Take photo", "Delete batch", `Edit note from ${today}`, "Log activity", "Edit recurring checks"]) {
-      expect(detail.getByRole("button", { name })).toBeTruthy();
+    const menu = within(detail.getByRole("group", { name: `${batch.name} menu` }));
+    expect(detail.queryByLabelText("Finish date")).toBeNull();
+    const views = [["Batch dates", "Finish date"], ["Recurring checks", "Taste interval days"]] as const;
+    for (const [row, field] of views) {
+      fireEvent.click(menu.getByRole("button", { name: new RegExp(`^${row}`) }));
+      expect(menuToggle.getAttribute("aria-expanded")).toBe("true");
+      expect(menu.getByRole("heading", { name: row })).toBeTruthy();
+      expect(menu.getByLabelText(field)).toBeTruthy();
+      expect(document.activeElement).toBe(menu.getByRole("button", { name: "Back to batch menu" }));
+      expect(menu.queryByRole("button", { name: "Delete batch" })).toBeNull();
+      fireEvent.keyDown(document, { key: "Escape" }); // Escape leaves the tool for the list first
+      expect(menuToggle.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).toBe(menu.getByRole("button", { name: new RegExp(`^${row}`) }));
     }
-    expect(detail.getByLabelText("Finish date")).toBeTruthy();
-    expect(detail.getByLabelText("Tea (l)")).toBeTruthy();
-    expect(detail.getByLabelText("Taste interval days")).toBeTruthy();
-    expect(detail.getByRole("heading", { name: /Key measurements/ })).toBeTruthy();
-    toggleBatchTools();
-    expect(batchToolsShown()).toBe(false);
-    expect(detail.queryByRole("button", { name: "Log activity" })).toBeNull();
-    expect(detail.queryByRole("button", { name: `Edit note from ${today}` })).toBeNull();
+    fireEvent.click(menu.getByRole("button", { name: /^Key measurements/ }));
+    expect(document.querySelector("#batch-menu .meas-grid")).toBeTruthy();
+    fireEvent.click(menu.getByRole("button", { name: "Back to batch menu" }));
+    expect(menu.getByRole("button", { name: "Delete batch" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(menuToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(detail.queryByLabelText("Taste interval days")).toBeNull();
   });
 
   it("opens the batch menu from the plus toggle and closes it with Escape, the toggle or a press outside", () => {
@@ -679,49 +711,41 @@ describe("batch workflow", () => {
     fireEvent.click(notifications);
     expect(notifications.getAttribute("aria-checked")).toBe("false");
     expect(stored()[0].notificationsMuted).toBe(true);
+    expect(detail.queryByText(/Batch notifications/)).toBeNull(); // the switch shows its own state; no extra message
     expect(toggle.getAttribute("aria-expanded")).toBe("true"); // a switch leaves the menu open
     fireEvent.click(detail.getByRole("button", { name: /^Batch dates/ }));
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(batchToolsShown()).toBe(true);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true"); // the card turns into the tool
     expect(detail.getByLabelText("Finish date")).toBeTruthy();
-    fireEvent.click(toggle);
+    fireEvent.click(detail.getByRole("button", { name: "Back to batch menu" }));
     fireEvent.click(detail.getByRole("button", { name: /^Discard changes/ }));
     expect(detail.getByText("Unsaved tool changes discarded. Saved values kept.")).toBeTruthy();
-    expect(document.activeElement).toBe(toggle);
-    fireEvent.click(toggle);
     fireEvent.click(within(detail.getByRole("group", { name: "Menu jar menu" })).getByRole("button", { name: "Delete batch" }));
     expect(window.confirm).toHaveBeenLastCalledWith("Move Menu jar to Recently deleted? It can be restored for seven days.");
     expect(document.querySelector(".app-shell")?.classList.contains("has-open-batch")).toBe(false);
   });
 
-  it("keeps the permanent logger outside closed management while a modal leaves the scroller unchanged", () => {
+  it("keeps the dialog-only logger's draft nodes while the modal leaves the scroller unchanged", () => {
     const batch = createBatch(createProfileState().profiles[0], { id: "jar", startDate: localDateForTest() });
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
     const detail = screen.getByRole("complementary", { name: "Selected batch" });
     const form = document.querySelector<HTMLFormElement>("#batch-activity-form")!;
     const dialog = form.closest("dialog")!;
-    const disclosure = openBatchTools();
+    expect(dialog.closest("[hidden]")).toBeTruthy();
+    expect(within(detail).queryByRole("button", { name: "Log activity" })).toBeNull();
+    detail.scrollTop = 123;
+    expect(openPhotoLogger()).toBe(dialog);
+    expect(dialog.closest("[hidden]")).toBeNull();
+    expect(detail.scrollTop).toBe(123);
     const textarea = form.querySelector("textarea")!;
     const date = form.querySelector<HTMLInputElement>('[name="date"]')!;
     const file = form.querySelector<HTMLInputElement>('[name="photo"]')!;
-    fireEvent.click(within(disclosure).getByRole("button", { name: "Take photo" }));
     const selected = new File(["photo"], "draft.jpg", { type: "image/jpeg" });
     fireEvent.change(file, { target: { files: [selected] } });
     fireEvent.change(textarea, { target: { value: "Unsent draft" } });
     fireEvent.change(date, { target: { value: addDaysForTest(localDateForTest(), -2) } });
-    toggleBatchTools();
-    expect(disclosure.hidden).toBe(true);
-    expect(dialog.closest("details")).toBeNull();
-    expect(within(detail).queryByRole("button", { name: "Log activity" })).toBeNull();
-    detail.scrollTop = 123;
-    fireEvent.click(within(detail).getByRole("button", { name: "Add observation" }));
-    expect(disclosure.hidden).toBe(true);
-    expect(dialog.closest("[hidden]")).toBeNull();
-    expect(detail.scrollTop).toBe(123);
-    expect(screen.getByRole("dialog")).toBe(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(disclosure.hidden).toBe(true);
+    expect(dialog.closest("[hidden]")).toBeTruthy();
     expect(within(detail).queryByRole("button", { name: "Log activity" })).toBeNull();
     for (const route of ["Checks", "Profiles", "My batches"]) {
       fireEvent.click(screen.getByRole("button", { name: route }));
@@ -736,7 +760,7 @@ describe("batch workflow", () => {
         expect(file.files?.[0]).toBe(selected);
       }
     }
-    openBatchTools();
+    openAdvancedLogger();
     expect(textarea.value).toBe("Unsent draft");
     expect(date.value).toBe(addDaysForTest(localDateForTest(), -2));
     expect(within(detail).getByRole("button", { name: "Log activity" })).toBeTruthy();
@@ -792,21 +816,16 @@ describe("batch workflow", () => {
       const textarea = form.querySelector("textarea")!;
       const detail = within(screen.getByRole("complementary", { name: "Selected batch" }));
       act(() => firstListener(photo));
-      expect(batchToolsShown()).toBe(false);
+      expect(screen.queryByRole("dialog")).toBeNull();
       expect(screen.queryByText("Photo captured. Add a caption or save the activity.")).toBeNull();
       act(() => listeners.at(-1)!(photo));
-      expect(batchToolsShown()).toBe(true);
+      expect(screen.getByRole("dialog")).toBe(dialog);
       expect(form.closest("[hidden]")).toBeNull();
-      const focusTarget = form.querySelector<HTMLElement>("input:not([type=file]), textarea, button")!;
-      const focus = vi.spyOn(focusTarget, "focus").mockImplementation(() => { expect(form.closest("[hidden]")).toBeNull(); });
-      act(() => frames.splice(0).forEach((callback) => callback(0)));
-      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      // The restored photo opens the observation dialog, which lands focus on its Close button.
+      expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close dialog" }));
       expect(within(form).getByLabelText("Photo")).toBeTruthy();
       expect(screen.getByText("Photo captured. Add a caption or save the activity.")).toBeTruthy();
-      toggleBatchTools();
-      fireEvent.click(detail.getByRole("button", { name: "Add observation" }));
       act(() => listeners.at(-1)!({ ...photo, name: "latest.jpg" }));
-      expect(batchToolsShown()).toBe(false);
       expect(screen.getByRole("dialog")).toBe(dialog);
       expect(dialog.closest("[hidden]")).toBeNull();
       expect(document.querySelector("#batch-activity-form")).toBe(form);
@@ -816,7 +835,6 @@ describe("batch workflow", () => {
       expect(stored.batches[0].timeline).toEqual([]);
       expect(stored.batches[1].timeline).toEqual([expect.objectContaining({ kind: "photo", name: "latest.jpg" })]);
       expect(screen.queryByRole("dialog")).toBeNull();
-      focus.mockRestore();
     } finally { cleanup(); listen.mockRestore(); raf.mockRestore(); }
   });
 
@@ -987,7 +1005,7 @@ describe("batch workflow", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Add observation" }));
     expect(textarea.validationMessage).toBe("Add a note or a temperature reading.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    openBatchTools();
+    openAdvancedLogger();
     const logger = within(textarea.closest("form")!);
     fireEvent.click(logger.getByRole("button", { name: "Status change" }));
     expect(textarea.validationMessage).toBe("");
@@ -1000,7 +1018,7 @@ describe("batch workflow", () => {
     { kind: "note", text: "Original note" } as const,
     { kind: "ph", value: 4.2 } as const,
     { kind: "temperature", value: 18 } as const,
-  ])("resets canceled inline $kind edits without replacing the new-entry form", (entry) => {
+  ])("resets discarded $kind edits without replacing the new-entry form", (entry) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 8, 12));
     try {
@@ -1011,19 +1029,21 @@ describe("batch workflow", () => {
       batch.timeline.push(original);
       localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
       render(<App />);
-      openBatchTools();
       const detail = within(screen.getByRole("complementary", { name: "Selected batch" }));
       const form = document.querySelector<HTMLFormElement>("#batch-activity-form")!;
       const logger = within(form);
       const textarea = logger.getByLabelText("Activity context") as HTMLTextAreaElement;
       const date = logger.getByLabelText("Activity date") as HTMLInputElement;
       const file = form.querySelector('[name="photo"]');
+      expandJournal();
       fireEvent.click(detail.getByRole("button", { name: `Edit ${entry.kind === "ph" ? "pH" : entry.kind} from ${past}` }));
       expect(date.value).toBe(past);
       const edited = entry.kind === "note" ? textarea : form.querySelector<HTMLInputElement>(`[data-value="${entry.kind}"]`)!;
       expect(edited.value).toBe(entry.kind === "note" ? entry.text : String(entry.value));
       fireEvent.input(edited, { target: { value: entry.kind === "note" ? "Canceled changes" : "5.5" } });
-      fireEvent.click(logger.getByRole("button", { name: "Cancel" }));
+      // The dialog's Cancel keeps a draft; Discard draft is the way to drop an edit.
+      fireEvent.click(logger.getByRole("button", { name: "Discard draft" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
       expect(document.querySelector("#batch-activity-form")).toBe(form);
       expect(logger.getByLabelText("Activity context")).toBe(textarea);
       expect(logger.getByLabelText("Activity date")).toBe(date);
@@ -1031,8 +1051,8 @@ describe("batch workflow", () => {
       expect(date.value).toBe(today);
       expect(textarea.value).toBe("");
       expect(Array.from(form.querySelectorAll<HTMLInputElement>("[data-value]")).map((input) => input.value)).toEqual(["", ""]);
-      expect(logger.queryByRole("button", { name: "Cancel" })).toBeNull();
       expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0].timeline).toEqual([original]);
+      openAdvancedLogger();
       fireEvent.click(logger.getByRole("button", { name: "Note" }));
       fireEvent.input(textarea, { target: { value: "Fresh observation" } });
       fireEvent.click(logger.getByRole("button", { name: "Log activity" }));
@@ -1052,18 +1072,19 @@ describe("batch workflow", () => {
     batch.timeline.push({ id: "long", kind: "note", date: today, text: "x".repeat(650) });
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
-    openBatchTools();
-    fireEvent.click(screen.getByRole("button", { name: "Take photo" }));
-    const file = screen.getByLabelText("Photo") as HTMLInputElement;
+    let dialog = openPhotoLogger();
+    const file = within(dialog).getByLabelText("Photo") as HTMLInputElement;
     const selected = new File(["bytes"], "draft.jpg", { type: "image/jpeg" });
     fireEvent.change(file, { target: { files: [selected] } });
-    fireEvent.change(screen.getByLabelText("Caption"), { target: { value: "Photo draft" } });
+    fireEvent.change(within(dialog).getByLabelText("Caption"), { target: { value: "Photo draft" } });
     const draftDate = addDaysForTest(today, -2);
-    const date = screen.getByLabelText("Activity date") as HTMLInputElement;
+    const date = within(dialog).getByLabelText("Activity date") as HTMLInputElement;
     fireEvent.change(date, { target: { value: draftDate } });
     const before = localStorage.getItem("fermentstation.batches");
-    fireEvent.click(screen.getByRole("button", { name: "Add observation" }));
-    let dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(within(screen.getByRole("complementary", { name: "Selected batch" })).getByRole("button", { name: "Add observation" }));
+    dialog = screen.getByRole("dialog");
     expect(within(dialog).getByLabelText("Photo")).toBe(file);
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(file.files?.[0]).toBe(selected);
@@ -1082,16 +1103,17 @@ describe("batch workflow", () => {
         expect(file.files?.[0]).toBe(selected);
       }
     }
+    expandJournal();
     fireEvent.click(screen.getByRole("button", { name: `Edit note from ${today}` }));
-    const textarea = screen.getByLabelText("Activity context") as HTMLTextAreaElement;
-    fireEvent.click(screen.getByRole("button", { name: "Add observation" }));
     dialog = screen.getByRole("dialog");
+    const textarea = within(dialog).getByLabelText("Activity context") as HTMLTextAreaElement;
     expect(textarea.value).toHaveLength(650);
     expect(textarea.hasAttribute("maxlength")).toBe(false);
     fireEvent(dialog, new Event("cancel", { cancelable: true }));
     expect(screen.getByLabelText("Activity context")).toBe(textarea);
     expect(textarea.value).toHaveLength(650);
-    expect(screen.getByRole("button", { name: "Save activity" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(textarea.form!.querySelector('[type="submit"]')!.getAttribute("aria-label")).toBe("Save activity");
     expect(localStorage.getItem("fermentstation.batches")).toBe(before);
   });
 
@@ -1190,10 +1212,11 @@ describe("batch workflow", () => {
     expect((screen.getByLabelText("Fermentation profile") as HTMLSelectElement).value).toBe(profile.id);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     expect(localStorage.getItem("fermentstation.batches")).toBe(stored);
-    openBatchTools();
-    expect(screen.getByRole("button", { name: "Edit batch dates" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Batch menu" }));
+    const menu = within(document.getElementById("batch-menu")!);
+    expect(menu.getByRole("button", { name: /^Batch dates/ })).toBeTruthy();
+    expect(menu.getByRole("button", { name: /^Recurring checks/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit batch inputs and calculations" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Edit recurring checks" })).toBeTruthy();
   });
 
   it("opens truthful station information and keeps Settings and installed credits reachable", () => {
@@ -1241,53 +1264,26 @@ describe("batch workflow", () => {
     expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0]).toMatchObject({ name: "Kombucha F1", inputValues: { Tea: 2 } });
   });
 
-  it("reveals secondary editing in the selected detail scroller and focuses without outer scrolling", () => {
+  it("opens batch tools in the menu card and journal edits in the dialog without scrolling the detail", () => {
     const batch = createBatch(createProfileState().profiles[0], { id: "jar", startDate: localDateForTest() });
     batch.timeline.push({ id: "note", kind: "note", date: localDateForTest(), text: "Edit this real entry" });
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Open Kombucha F1" }));
     const detail = screen.getByRole("complementary", { name: "Selected batch" });
-    const tools = openBatchTools();
-    const target = document.getElementById("batch-date-editor")!;
-    const date = within(target).getByLabelText("Finish date");
     const scroll = vi.fn();
     Object.defineProperty(detail, "scrollTo", { configurable: true, value: scroll });
-    const detailRect = vi.spyOn(detail, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 100, 300, 600));
-    const targetRect = vi.spyOn(target, "getBoundingClientRect").mockImplementation(() => {
-      expect(tools.hidden).toBe(false);
-      expect(target.closest("[hidden]")).toBeNull();
-      return new DOMRect(100, 700, 300, 100);
-    });
-    const focus = vi.spyOn(date, "focus");
-    const frames: FrameRequestCallback[] = [];
-    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => { frames.push(callback); return frames.length; });
-    try {
-      detail.scrollTop = 120;
-      fireEvent.click(screen.getByRole("button", { name: "Edit batch dates" }));
-      expect(scroll).toHaveBeenCalledWith({ top: 704, behavior: "smooth" });
-      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
-      expect(document.activeElement).toBe(date);
-      expect(document.querySelector(".app-shell")!.scrollTop).toBe(0);
-      const form = document.querySelector<HTMLFormElement>("#batch-activity-form")!;
-      const formRect = vi.spyOn(form, "getBoundingClientRect").mockImplementation(() => {
-        expect(form.closest("[hidden]")).toBeNull();
-        return new DOMRect(100, 900, 300, 200);
-      });
-      try {
-        fireEvent.click(within(detail).getByRole("button", { name: `Edit note from ${localDateForTest()}` }));
-        expect(within(form).getByLabelText("Activity context")).toHaveProperty("value", "Edit this real entry");
-        act(() => frames.splice(0).forEach((callback) => callback(0)));
-        expect(scroll).toHaveBeenLastCalledWith({ top: 904, behavior: "smooth" });
-        expect(document.activeElement).toBe(within(form).getByLabelText("Activity context"));
-        expect(batchToolsShown()).toBe(true);
-      } finally { formRect.mockRestore(); }
-    } finally {
-      detailRect.mockRestore();
-      targetRect.mockRestore();
-      focus.mockRestore();
-      raf.mockRestore();
-    }
+    detail.scrollTop = 120;
+    const menu = openMenuView("Batch dates");
+    expect(within(menu).getByLabelText("Finish date")).toBeTruthy();
+    expect(document.activeElement).toBe(within(menu).getByRole("button", { name: "Back to batch menu" }));
+    expandJournal();
+    fireEvent.click(within(detail).getByRole("button", { name: `Edit note from ${localDateForTest()}` }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText("Activity context")).toHaveProperty("value", "Edit this real entry");
+    expect(scroll).not.toHaveBeenCalled();
+    expect(detail.scrollTop).toBe(120);
+    expect(document.querySelector(".app-shell")!.scrollTop).toBe(0);
   });
 
   it("announces an actual completion for 3500ms without duplicating its timeline entry", () => {
@@ -1391,10 +1387,10 @@ describe("batch workflow", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
     const calendar = within(screen.getByRole("region", { name: "Fermentation calendar" }));
-    expect(calendar.getByText("Check date")).toBeTruthy();
-    expect(calendar.getByText("Finish date", { selector: ".calendar-legend span" })).toBeTruthy();
+    expect(calendar.queryByText("Photo · one batch")).toBeNull();
+    expect(calendar.queryByText("Dots · multiple batches")).toBeNull();
     expect(calendar.queryByText("To fridge", { exact: true })).toBeNull();
-    expect(calendar.getByRole("heading", { name: "Upcoming dates" })).toBeTruthy();
+    expect(calendar.queryByRole("heading", { name: "Upcoming dates" })).toBeNull();
     const grid = screen.getByRole("grid");
     const month = grid.getAttribute("aria-label");
     const trigger = calendar.getByRole("button", { name: `Choose a batch for ${today}` });
@@ -1412,7 +1408,7 @@ describe("batch workflow", () => {
     const picker = screen.getByRole("dialog", { name: `Choose a batch for ${today}` }) as HTMLDialogElement;
     expect(picker.open).toBe(true);
     expect(document.activeElement).toBe(within(picker).getByRole("button", { name: "Close" }));
-    expect(within(picker).getByRole("button", { name: "Open Care jar" }).textContent).toContain("Batch-local taste");
+    expect(within(picker).getByRole("button", { name: "Preview Care jar" }).textContent).toContain("Batch-local taste");
     fireEvent(picker, new Event("cancel", { cancelable: true }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(trigger);
@@ -1421,6 +1417,7 @@ describe("batch workflow", () => {
     main.scrollTop = 240;
     const restoreFocus = vi.spyOn(trigger, "focus");
     nativeClose.mockClear();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Preview Care jar" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Open Care jar" }));
     // jsdom has no modal inertness: also verify the close-before-focus ordering.
     expect(nativeClose.mock.invocationCallOrder[0]).toBeLessThan(restoreFocus.mock.invocationCallOrder[0]);
@@ -1439,7 +1436,122 @@ describe("batch workflow", () => {
     expect(trigger.tabIndex).toBe(0);
   });
 
-  it("explains empty check and calendar schedules without offering nonexistent actions", () => {
+  it("shows one profile photo per batch, dots for crowded days, and previews before the shared swipe opens a batch", () => {
+    pinTodayMidMonth();
+    vi.setSystemTime(new Date(2026, 7, 8, 12)); // August needs six rows; the 31st must remain reachable.
+    const today = localDateForTest();
+    const tomorrow = addDaysForTest(today, 1);
+    const profile = { ...createProfileState().profiles.find(({ name }) => name === "Kimchi")!, checks: [{ name: "Taste", intervalDays: 1 }, { name: "Inspect", intervalDays: 1 }] };
+    const single = { ...createBatch(profile, { id: "single", name: "Solo kimchi", startDate: today, today }), finishDate: "2026-08-31" };
+    const crowded = Array.from({ length: 6 }, (_, index) => ({ ...createBatch(profile, { id: `crowd-${index}`, name: `Jar ${index + 1}`, startDate: addDaysForTest(today, -1), today }), finishDate: "2026-09-30" }));
+    localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([single, ...crowded])));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    const grid = screen.getByRole("grid");
+    expect(within(grid).getAllByRole("row")).toHaveLength(7); // weekday header + six weeks
+    expect(within(grid).getByRole("button", { name: "Open Solo kimchi for 2026-08-31" })).toBeTruthy();
+    const solo = within(grid).getByRole("button", { name: `Open Solo kimchi for ${tomorrow}` });
+    expect(solo.querySelectorAll("img")).toHaveLength(1); // two checks are still one batch
+    expect(solo.querySelector("img")?.getAttribute("src")).toContain("/new-design/kimchi.webp");
+    expect(solo.querySelector(".cue-calendar-dots")).toBeNull();
+    fireEvent.click(solo);
+    let dialog = screen.getByRole("dialog", { name: "Solo kimchi" });
+    // A close event queued by StrictMode cleanup must not dismiss an already reopened native dialog.
+    fireEvent(dialog, new Event("close"));
+    expect(screen.getByRole("dialog", { name: "Solo kimchi" })).toBe(dialog);
+    expect(within(dialog).getByText("Check: Taste")).toBeTruthy();
+    expect(within(dialog).getByText("Check: Inspect")).toBeTruthy();
+    expect(within(dialog).getByText("31 Aug 2026")).toBeTruthy();
+    const swipe = within(dialog).getByRole("button", { name: "Open Solo kimchi" });
+    expect(swipe.classList.contains("design-batch-swipe")).toBe(true);
+    fireEvent.pointerDown(swipe, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(swipe, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.click(swipe, { detail: 1 }); // tapping the pill never navigates
+    expect(screen.getByRole("dialog", { name: "Solo kimchi" })).toBe(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(document.activeElement).toBe(solo);
+
+    const many = within(grid).getByRole("button", { name: `Choose a batch for ${today}` });
+    expect(many.querySelector("img")).toBeNull();
+    expect(many.querySelectorAll(".cue-calendar-dots i")).toHaveLength(4);
+    expect(within(many).getByText("+2")).toBeTruthy();
+    fireEvent.click(many);
+    dialog = screen.getByRole("dialog");
+    expect(within(dialog).getAllByRole("button", { name: /^Preview Jar/ })).toHaveLength(6);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Preview Jar 6" }));
+    expect(screen.getByRole("dialog", { name: "Jar 6" })).toBe(dialog);
+    expect(within(dialog).getByText("Check: Taste")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "← All 6 batches" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Preview Jar 2" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open Jar 2" })); // keyboard / assistive activation
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(within(screen.getByRole("complementary", { name: "Selected batch" })).getByRole("heading", { name: "Jar 2" })).toBeTruthy();
+  });
+
+  it("orders the calendar carousel by finish date, opens a card and returns focus to it", async () => {
+    pinTodayMidMonth();
+    const today = localDateForTest();
+    const profile = { ...createProfileState().profiles.find(({ name }) => name === "Kimchi")!, checks: [] };
+    const batch = (id: string, name: string, finishDate?: string) => ({
+      ...createBatch(profile, { id, name, startDate: today, today }), finishDate,
+    });
+    const first = batch("first", "First jar", addDaysForTest(today, 1));
+    first.timeline.push({ id: "photo", date: today, kind: "photo", name: "jar.png", mimeType: "image/png", dataUrl: "data:image/png;base64,cGhvdG8=", caption: "My own jar" });
+    const later = batch("later", "Later jar", addDaysForTest(today, 7));
+    const undated = batch("undated", "Undated jar");
+    const tie = batch("tie", "Another jar", later.finishDate);
+    const trash = batch("deleted", "Deleted jar", today);
+    localStorage.setItem("fermentstation.batches", JSON.stringify({ ...createBatchState([undated, later, first, tie]), trash: [{ ...trash, deletedAt: Date.now() }] }));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    const carouselElement = screen.getByRole("region", { name: "Batches by finish date" });
+    const carousel = within(carouselElement);
+    expect([...carouselElement.querySelectorAll("[data-batch-id]")].map((slide) => slide.getAttribute("data-batch-id")))
+      .toEqual(["first", "tie", "later", "undated"]);
+    const firstCard = carousel.getByRole("button", { name: "Open First jar" });
+    expect(firstCard.querySelector("img")?.getAttribute("data-source")).toBe("user");
+    expect(firstCard.querySelector("img")?.getAttribute("src")).toBe(first.timeline[0].kind === "photo" ? first.timeline[0].dataUrl : "");
+    fireEvent.keyDown(firstCard, { key: "ArrowRight" });
+    const tieCard = carousel.getByRole("button", { name: "Open Another jar" });
+    expect(tieCard.querySelector("img")?.getAttribute("src")).toContain("/new-design/kimchi.webp");
+    tieCard.focus();
+    fireEvent.keyDown(tieCard, { key: "End" });
+    const undatedCard = carousel.getByRole("button", { name: "Open Undated jar" });
+    await waitFor(() => expect(document.activeElement).toBe(undatedCard));
+    expect(undatedCard.textContent).toContain("No finish date");
+    fireEvent.keyDown(undatedCard, { key: "ArrowRight" });
+    await waitFor(() => expect(document.activeElement).toBe(firstCard));
+    const main = document.getElementById("main-content")!;
+    main.scrollTop = 320;
+    fireEvent.click(firstCard);
+    expect(within(screen.getByRole("complementary", { name: "Selected batch" })).getByRole("heading", { name: "First jar" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Calendar" }));
+    await act(async () => { await new Promise(requestAnimationFrame); });
+    expect(document.activeElement).toBe(firstCard);
+    expect(main.scrollTop).toBe(320);
+  });
+
+  it.each([1, 2])("keeps a %i-batch calendar carousel usable", (count) => {
+    const today = localDateForTest();
+    const profile = { ...createProfileState().profiles[0], checks: [] };
+    const batches = Array.from({ length: count }, (_, index) =>
+      createBatch(profile, { id: `carousel-${index}`, name: `Carousel jar ${index + 1}`, startDate: today, today }));
+    localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState(batches)));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    const carousel = within(screen.getByRole("region", { name: "Batches by finish date" }));
+    expect(carousel.getByRole("button", { name: "Open Carousel jar 1" })).toBeTruthy();
+    expect(carousel.queryByRole("button", { name: "Next batch" })).toBeNull();
+    expect(carousel.queryByRole("button", { name: "Previous batch" })).toBeNull();
+    if (count > 1) {
+      fireEvent.keyDown(carousel.getByRole("button", { name: "Open Carousel jar 1" }), { key: "ArrowRight" });
+      expect(carousel.getByRole("button", { name: "Open Carousel jar 2" })).toBeTruthy();
+      fireEvent.keyDown(carousel.getByRole("button", { name: "Open Carousel jar 2" }), { key: "ArrowRight" });
+      expect(carousel.getByRole("button", { name: "Open Carousel jar 1" })).toBeTruthy();
+    }
+  });
+
+  it("explains empty checks and keeps an empty calendar clean without nonexistent actions", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Checks" }));
     const checks = within(screen.getByRole("region", { name: "Batch checks" }));
@@ -1447,8 +1559,9 @@ describe("batch workflow", () => {
     expect(checks.queryByRole("heading", { name: "Paused checks" })).toBeNull();
     expect(checks.queryByRole("button", { name: /^Complete / })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
-    expect(screen.getByText("No finish dates or checks scheduled.")).toBeTruthy();
-    expect(screen.getByText("No overdue checks.")).toBeTruthy();
+    expect(screen.queryByText("No finish dates or checks scheduled.")).toBeNull();
+    expect(screen.queryByText("No overdue checks.")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Batches by finish date" })).toBeNull();
     expect(within(screen.getByRole("grid")).queryByRole("button")).toBeNull();
     expect(screen.getByRole("grid").querySelectorAll('[tabindex="0"]')).toHaveLength(1);
   });
@@ -1458,7 +1571,7 @@ describe("batch workflow", () => {
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Open Selected jar" }));
-    openBatchTools();
+    openAdvancedLogger();
     fireEvent.click(screen.getByRole("button", { name: "Note" }));
     const draft = screen.getByLabelText("Activity context") as HTMLTextAreaElement;
     const form = draft.closest("form");
@@ -1492,7 +1605,9 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "My batches" }));
     fireEvent.click(screen.getByRole("button", { name: "Open Selected jar" }));
     expect(screen.getByLabelText("Activity context")).toBe(draft);
-    fireEvent.click(screen.getByRole("button", { name: "Log activity" }));
+    // Calendar and Settings hide the detail, which closes the dialog; reopening it keeps the draft.
+    if (!screen.queryByRole("dialog")) fireEvent.click(within(detail).getByRole("button", { name: "Add observation" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Log activity" }));
     expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0].timeline).toContainEqual(expect.objectContaining({ kind: "note", text: "Keep the same draft" }));
   });
 
@@ -1504,7 +1619,7 @@ describe("batch workflow", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Open Daily jar" }));
     const detail = within(screen.getByRole("complementary", { name: "Selected batch" }));
-    expect(batchToolsShown()).toBe(false);
+    expect(document.getElementById("batch-menu")!.hidden).toBe(true);
     const next = within(detail.getByRole("region", { name: "Next batch check" }));
     expect(next.getByText("Taste")).toBeTruthy();
     const complete = next.getByRole("button", { name: "Complete check: Taste for this batch" });
@@ -1516,7 +1631,7 @@ describe("batch workflow", () => {
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     focus.mockRestore();
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(batchToolsShown()).toBe(false);
+    expect(document.getElementById("batch-menu")!.hidden).toBe(true);
     expect(next.queryByRole("button", { name: "Complete check: Taste for this batch" })).toBeNull();
     const stored = JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0];
     expect(stored.checks[0]).toMatchObject({ lastCompletedDate: today, nextDueDate: addDaysForTest(today, 2) });
@@ -1530,21 +1645,19 @@ describe("batch workflow", () => {
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Open House jar" }));
-    openBatchTools();
+    openMenuView("Recurring checks");
     fireEvent.change(screen.getByLabelText("Taste interval days"), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Checks" }));
     const checks = within(screen.getByRole("region", { name: "Batch checks" }));
     expect(checks.getByText(`House jar · Due ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(`${addDaysForTest(today, 3)}T12:00:00`))}`)).toBeTruthy();
     fireEvent.click(checks.getByRole("button", { name: "Open House jar for Taste" }));
-    fireEvent.change(screen.getByLabelText("Activity status"), { target: { value: "ready" } });
-    fireEvent.click(screen.getByRole("button", { name: "Log activity" }));
+    logStatus("ready");
     fireEvent.click(screen.getByRole("button", { name: "Checks" }));
     expect(screen.queryByRole("button", { name: "Complete Taste for House jar" })).toBeNull();
     expect(screen.getByText("No checks scheduled for your active batches.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "My batches" }));
     fireEvent.click(screen.getByRole("button", { name: "Open House jar" }));
-    fireEvent.change(screen.getByLabelText("Activity status"), { target: { value: "active" } });
-    fireEvent.click(screen.getByRole("button", { name: "Log activity" }));
+    logStatus("active");
     fireEvent.click(screen.getByRole("button", { name: "Checks" }));
     expect(screen.getByRole("button", { name: "Complete Taste for House jar" })).toBeTruthy();
     const stored = JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0];
@@ -1913,17 +2026,18 @@ describe("batch workflow", () => {
       target: { value: "Kitchen kombucha" },
     });
     fireEvent.click(newBatchSubmit());
-    openBatchTools();
-    const logger = within(document.getElementById("batch-activity-form")!);
+    const logger = within(openAdvancedLogger());
 
     expect(detail.getByRole("heading", { name: "Kitchen kombucha" })).toBeTruthy();
     expect(detail.getByText("Active", { selector: ".status" })).toBeTruthy();
-    expect(logger.getByRole("button", { name: "Status change" }).getAttribute("aria-pressed")).toBe("true");
+    expect(logger.getByRole("button", { name: "Status change" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Measurement" })).toBeNull();
-    const notifications = detail.getByRole("button", { name: "Notifications for Kitchen kombucha" });
-    expect(notifications.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(logger.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(detail.getByRole("button", { name: "Batch menu" }));
+    const notifications = detail.getByRole("switch", { name: "Notifications for Kitchen kombucha" });
+    expect(notifications.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(notifications);
-    expect(notifications.getAttribute("aria-pressed")).toBe("false");
+    expect(notifications.getAttribute("aria-checked")).toBe("false");
     expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0].notificationsMuted).toBe(true);
 
     fireEvent.click(navigation.getByRole("button", { name: "Profiles" }));
@@ -1939,9 +2053,7 @@ describe("batch workflow", () => {
       "Kombucha F1",
     );
 
-    fireEvent.change(logger.getByLabelText("Activity type"), { target: { value: "status" } });
-    fireEvent.change(logger.getByLabelText("Activity status"), { target: { value: "ready" } });
-    fireEvent.click(logger.getByRole("button", { name: "Log activity" }));
+    logStatus("ready");
     expect(detail.getByText("Ready", { selector: ".status" })).toBeTruthy();
 
     fireEvent.click(navigation.getByRole("button", { name: "My batches" }));
@@ -1961,9 +2073,8 @@ describe("batch workflow", () => {
     const detail = within(screen.getByRole("complementary", { name: "Selected batch" }));
     fireEvent.click(topbar.getByRole("button", { name: "Start a batch" }));
     fireEvent.click(newBatchSubmit());
-    openBatchTools();
+    openAdvancedLogger();
     const logger = within(document.getElementById("batch-activity-form")!);
-
     fireEvent.click(logger.getByRole("button", { name: "Note" }));
     fireEvent.change(logger.getByLabelText("Activity date"), {
       target: { value: "2026-08-02" },
@@ -1975,6 +2086,7 @@ describe("batch workflow", () => {
     expect(detail.getByText("Tasted tart")).toBeTruthy();
     expect(detail.getByRole("region", { name: /timeline$/i }).querySelector("form")).toBeNull();
 
+    expandJournal();
     fireEvent.click(detail.getByRole("button", { name: "Edit note from 2026-08-02" }));
     fireEvent.change(logger.getByLabelText("Activity context"), {
       target: { value: "Tasted pleasantly tart" },
@@ -1986,10 +2098,9 @@ describe("batch workflow", () => {
     fireEvent.click(detail.getByRole("button", { name: "Restore note from 2026-08-02" }));
     expect(detail.getByText("Tasted pleasantly tart")).toBeTruthy();
 
-    fireEvent.change(logger.getByLabelText("Activity type"), { target: { value: "status" } });
-    fireEvent.change(logger.getByLabelText("Activity status"), { target: { value: "ready" } });
-    fireEvent.click(logger.getByRole("button", { name: "Log activity" }));
+    logStatus("ready");
     expect(detail.getByText("Status: Ready")).toBeTruthy();
+    fireEvent.click(detail.getByRole("button", { name: "Batch menu" }));
     fireEvent.click(detail.getByRole("button", { name: "Delete batch" }));
     expect(document.querySelector(".app-shell")?.classList.contains("has-open-batch")).toBe(false);
     expect(screen.queryByText("Recently deleted batches")).toBeNull();
@@ -2038,7 +2149,7 @@ describe("batch workflow", () => {
     expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0].calculationValues.Salt).toEqual({ suggested: 50 });
     expect(detail.queryByLabelText("Override Salt")).toBeNull();
 
-    openBatchTools();
+    openMenuView("Batch dates");
     fireEvent.change(detail.getByLabelText("Finish date"), { target: { value: "2026-08-08" } });
     expect(detail.getByText("Ready", { selector: ".status" })).toBeTruthy();
   });
@@ -2086,18 +2197,16 @@ describe("batch workflow", () => {
     });
     fireEvent.click(newBatchSubmit());
 
-    openBatchTools();
+    openMenuView("Recurring checks");
     expect(screen.getByText(new RegExp(`Overdue ${addDaysForTest(startDate, 2)}`))).toBeTruthy();
     const detail = within(screen.getByRole("complementary", { name: "Selected batch" }));
     fireEvent.click(detail.getByRole("button", { name: /Back to batches/i }));
     fireEvent.click(navigation.getByRole("button", { name: "Checks" }));
     expect(screen.getByRole("heading", { name: /Action queue/i })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open Kombucha F1 for Taste" }));
-    openBatchTools();
-    const completeCheck = detail.getByRole("button", { name: "Complete Taste check" });
-    expect(completeCheck.textContent).toBe("✓");
-    fireEvent.click(completeCheck);
+    fireEvent.click(detail.getByRole("button", { name: "Complete check: Taste for this batch" }));
     expect(screen.getByText("Completed check: Taste")).toBeTruthy();
+    openMenuView("Recurring checks");
     expect(screen.getByText(new RegExp(`Next ${addDaysForTest(today, 2)}`))).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Taste interval days"), { target: { value: "3" } });
@@ -2107,14 +2216,17 @@ describe("batch workflow", () => {
 
     fireEvent.click(topbar.getByRole("button", { name: "Open calendar" }));
     const calendar = within(screen.getByRole("region", { name: "Fermentation calendar" }));
-    expect(calendar.getByText("Finish date", { selector: ".calendar-legend span" })).toBeTruthy();
-    expect(calendar.getByText("Taste")).toBeTruthy();
-    expect(calendar.getByRole("button", { name: "Open Kombucha F1: Taste" }).querySelector("time")?.getAttribute("datetime")).toBe(expectedNextDate);
-    fireEvent.click(calendar.getByRole("button", { name: `Open Kombucha F1 for ${expectedNextDate}` }));
+    const scheduledDay = calendar.getByRole("button", { name: `Open Kombucha F1 for ${expectedNextDate}` });
+    expect(document.getElementById(scheduledDay.getAttribute("aria-describedby")!)?.textContent).toContain("Kombucha F1: Taste");
+    fireEvent.click(scheduledDay);
+    const preview = within(screen.getByRole("dialog"));
+    expect(preview.getByText("Check: Taste")).toBeTruthy();
+    expect(preview.getByText(new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${expectedNextDate}T12:00:00`))).getAttribute("datetime")).toBe(expectedNextDate);
+    fireEvent.click(preview.getByRole("button", { name: "Open Kombucha F1" }));
     expect(detail.getByRole("heading", { name: "Kombucha F1" })).toBeTruthy();
 
     fireEvent.click(topbar.getByRole("button", { name: "Open calendar" }));
-    fireEvent.click(within(screen.getByRole("region", { name: "Fermentation calendar" })).getByRole("button", { name: "Open Kombucha F1: Taste" }));
+    fireEvent.click(within(screen.getByRole("region", { name: "Batches by finish date" })).getByRole("button", { name: "Open Kombucha F1" }));
     expect(detail.getByRole("heading", { name: "Kombucha F1" })).toBeTruthy();
   });
 
@@ -2129,14 +2241,14 @@ describe("batch workflow", () => {
     fireEvent.click(topbar.getByRole("button", { name: "Start a batch" }));
     fireEvent.change(screen.getByLabelText(/batch name/i), { target: { value: "First jar" } });
     fireEvent.click(newBatchSubmit());
-    openBatchTools();
+    openMenuView("Batch dates");
     fireEvent.change(screen.getByLabelText("Finish date"), { target: { value: finishDate } });
     fireEvent.click(detail.getByRole("button", { name: /Back to batches/i }));
 
     fireEvent.click(topbar.getByRole("button", { name: "Start a batch" }));
     fireEvent.change(screen.getByLabelText(/batch name/i), { target: { value: "Second jar" } });
     fireEvent.click(newBatchSubmit());
-    openBatchTools();
+    openMenuView("Batch dates");
     fireEvent.change(screen.getByLabelText("Finish date"), { target: { value: finishDate } });
     fireEvent.click(detail.getByRole("button", { name: /Back to batches/i }));
     fireEvent.click(navigation.getByRole("button", { name: "Checks" }));
@@ -2163,6 +2275,7 @@ describe("batch workflow", () => {
     fireEvent.click(within(screen.getByRole("region", { name: "Fermentation calendar" })).getByRole("button", { name: `Choose a batch for ${finishDate}` }));
     const calendarChooser = screen.getByRole("dialog", { name: `Choose a batch for ${finishDate}` });
     expect(calendarChooser.textContent).toContain("First jar");
+    fireEvent.click(within(calendarChooser).getByRole("button", { name: "Preview First jar" }));
     fireEvent.click(within(calendarChooser).getByRole("button", { name: "Open First jar" }));
     expect(detail.getByRole("heading", { name: "First jar" })).toBeTruthy();
   });
@@ -2196,7 +2309,7 @@ describe("batch workflow", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Start a batch" }));
     fireEvent.click(newBatchSubmit());
-    openBatchTools();
+    openMenuView("Recurring checks");
     fireEvent.click(screen.getByRole("button", { name: "Add check" }));
     fireEvent.change(screen.getByLabelText("Check name"), { target: { value: "Burp" } });
     fireEvent.click(screen.getByRole("button", { name: "Add recurring check" }));
@@ -2247,14 +2360,17 @@ describe("batch workflow", () => {
     const batch = createBatch(profile, { id: "jar", startDate: today });
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
-    const tools = within(openBatchTools());
+    const tools = within(openMenuView("Recurring checks"));
     const name = tools.getByDisplayValue("Burp");
     fireEvent.change(name, { target: { value: " taste " } });
     fireEvent.click(within(name.closest(".component-check")!).getByRole("button", { name: "Save name" }));
     expect(name.getAttribute("aria-invalid")).toBe("true");
     expect(tools.getByRole("alert").id).toBe(name.getAttribute("aria-describedby"));
     expect(tools.getByDisplayValue("Taste").hasAttribute("aria-invalid")).toBe(false);
-    fireEvent.click(tools.getByRole("button", { name: "Discard tool changes" }));
+    fireEvent.click(tools.getByRole("button", { name: "Back to batch menu" }));
+    fireEvent.click(tools.getByRole("button", { name: /^Discard changes/ }));
+    openMenuView("Recurring checks");
+    expect(tools.getByDisplayValue("Burp")).toBeTruthy();
     fireEvent.click(tools.getByRole("button", { name: "Add check" }));
     const newCheck = within(document.querySelector(".component-new-check")!);
     fireEvent.change(newCheck.getByLabelText("Check name"), { target: { value: "Unsaved check" } });
@@ -2266,7 +2382,9 @@ describe("batch workflow", () => {
     expect(document.activeElement).toBe(tools.getByRole("button", { name: "Add check" }));
     fireEvent.click(tools.getByRole("button", { name: "Add check" }));
     expect(within(document.querySelector(".component-new-check")!).getByLabelText("Check name")).toHaveProperty("value", "");
+    openMenuView("Batch dates");
     fireEvent.change(tools.getByLabelText("Finish date"), { target: { value: today } });
+    openMenuView("Recurring checks");
     fireEvent.click(tools.getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(tools.getByRole("article", { name: "Kombucha F1 checks" }));
     expect(tools.getByRole("button", { name: "Add check" })).toHaveProperty("disabled", true);
@@ -2281,11 +2399,12 @@ describe("batch workflow", () => {
     const batch = createBatch(createProfileState().profiles[0], { id: "jar", startDate: localDateForTest() });
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
-    const tools = within(openBatchTools());
-    const notifications = tools.getByRole("button", { name: "Notifications for Kombucha F1" });
+    fireEvent.click(screen.getByRole("button", { name: "Batch menu" }));
+    const tools = within(document.getElementById("batch-menu")!);
+    const notifications = tools.getByRole("switch", { name: "Notifications for Kombucha F1" });
     fireEvent.click(notifications);
-    expect(notifications.getAttribute("aria-pressed")).toBe("false");
-    expect(notifications.textContent).toContain("muted");
+    expect(notifications.getAttribute("aria-checked")).toBe("false");
+    expect(notifications.textContent).toContain("Muted");
     vi.mocked(window.confirm).mockReturnValue(false);
     fireEvent.click(tools.getByRole("button", { name: "Delete batch" }));
     expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining("restored for seven days"));
@@ -2322,22 +2441,24 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start a batch" }));
     fireEvent.click(newBatchSubmit());
 
-    openBatchTools();
+    openAdvancedLogger();
     fireEvent.change(screen.getByLabelText("Activity type"), { target: { value: "ph" } });
     fireEvent.change(screen.getByLabelText("pH value"), { target: { value: "15" } });
     fireEvent.click(screen.getByRole("button", { name: "Log activity" }));
     expect(screen.getByText("Outside the usual pH range of 0-14")).toBeTruthy();
-    const keyMeasurements = screen.getByRole("heading", { name: /key measurements/i }).closest(".wb-panel") as HTMLElement;
+    const keyMeasurements = openMenuView("Key measurements");
     const phMeasurement = within(keyMeasurements).getByText("pH").closest(".meas")!;
     expect(phMeasurement.className).toContain("meas-alert");
     expect(phMeasurement.querySelector<HTMLElement>(".measurement-zone i")!.style.left).toBe("100%");
 
+    expandJournal();
     fireEvent.click(screen.getByRole("button", { name: /Edit pH/ }));
     fireEvent.change(screen.getByLabelText("pH value"), { target: { value: "2.5" } });
     fireEvent.click(screen.getByRole("button", { name: "Save activity" }));
     expect(phMeasurement.className).toContain("meas-alert");
     expect(phMeasurement.querySelector<HTMLElement>(".measurement-zone i")!.style.left).toBe("0%");
 
+    expandJournal();
     fireEvent.click(screen.getByRole("button", { name: /Edit pH/ }));
     fireEvent.change(screen.getByLabelText("Activity date"), { target: { value: "2026-08-02" } });
     fireEvent.change(screen.getByLabelText("pH value"), { target: { value: "3.45" } });
@@ -2362,14 +2483,14 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start a batch" }));
     fireEvent.click(newBatchSubmit());
 
-    openBatchTools();
+    openAdvancedLogger();
     fireEvent.change(screen.getByLabelText("Activity type"), { target: { value: "temperature" } });
     expect(screen.getByLabelText("Temperature (°F)")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Temperature (°F)"), { target: { value: "68" } });
     fireEvent.click(screen.getByRole("button", { name: "Log activity" }));
 
     expect(screen.getByText("Temperature 68°F")).toBeTruthy();
-    const keyMeasurements = screen.getByRole("heading", { name: /key measurements/i }).closest(".wb-panel") as HTMLElement;
+    const keyMeasurements = openMenuView("Key measurements");
     const temperatureMeasurement = within(keyMeasurements).getByText("Temperature").closest(".meas")!;
     expect(temperatureMeasurement.textContent).toContain("68 °F");
     expect(temperatureMeasurement.textContent).toContain(`Latest read ${localDateForTest()}`);
@@ -2377,11 +2498,13 @@ describe("batch workflow", () => {
     expect(temperatureMeasurement.className).not.toContain("meas-cool");
     expect(temperatureMeasurement.className).not.toContain("meas-alert");
 
+    expandJournal();
     fireEvent.click(screen.getByRole("button", { name: /Edit temperature/ }));
     fireEvent.change(screen.getByLabelText("Temperature (°F)"), { target: { value: "60" } });
     fireEvent.click(screen.getByRole("button", { name: "Save activity" }));
     expect(temperatureMeasurement.className).toContain("meas-cool");
 
+    expandJournal();
     fireEvent.click(screen.getByRole("button", { name: /Edit temperature/ }));
     fireEvent.change(screen.getByLabelText("Temperature (°F)"), { target: { value: "80" } });
     fireEvent.click(screen.getByRole("button", { name: "Save activity" }));
@@ -2395,8 +2518,7 @@ describe("batch workflow", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Start a batch" }));
     fireEvent.click(newBatchSubmit());
-    openBatchTools();
-    fireEvent.click(screen.getByRole("button", { name: "Take photo" }));
+    openPhotoLogger();
     expect(screen.getByLabelText("Photo")).toBeTruthy();
     const file = new File(["original photo bytes"], "jar.jpg", { type: "image/jpeg" });
     fireEvent.change(screen.getByLabelText("Photo"), { target: { files: [file] } });
@@ -2405,11 +2527,13 @@ describe("batch workflow", () => {
 
     const image = await screen.findByRole("img", { name: "Jar day one" });
     expect(image.getAttribute("src")).toContain("data:image/jpeg;base64,");
+    expandJournal();
     fireEvent.click(screen.getByRole("button", { name: /Edit photo/ }));
     fireEvent.change(screen.getByLabelText("Caption"), { target: { value: "Jar day two" } });
     fireEvent.submit(screen.getByRole("button", { name: "Save activity" }).closest("form")!);
     expect(await screen.findByRole("img", { name: "Jar day two" })).toBeTruthy();
 
+    expandJournal();
     fireEvent.click(screen.getByRole("button", { name: /Delete photo/ }));
     fireEvent.click(screen.getByRole("button", { name: /Restore photo/ }));
     expect(await screen.findByRole("img", { name: "Jar day two" })).toBeTruthy();
@@ -2432,21 +2556,23 @@ describe("batch workflow", () => {
     try {
       render(<App />);
       fireEvent.click(screen.getByRole("button", { name: "Open First jar" }));
-      openBatchTools();
-      fireEvent.click(screen.getByRole("button", { name: edit ? `Edit photo from ${today}` : "Take photo" }));
+      if (edit) {
+        expandJournal();
+        fireEvent.click(screen.getByRole("button", { name: `Edit photo from ${today}` }));
+      } else openPhotoLogger();
       fireEvent.change(screen.getByLabelText("Photo"), { target: { files: [new File(["new bytes"], "new.jpg", { type: "image/jpeg" })] } });
       fireEvent.change(screen.getByLabelText("Caption"), { target: { value: "New photo" } });
       fireEvent.submit(screen.getByRole("button", { name: edit ? "Save activity" : "Log activity" }).closest("form")!);
       expect(reader).toBeDefined();
 
       fireEvent.click(screen.getByRole("button", { name: "Complete check: Taste for this batch" }));
-      fireEvent.change(screen.getByLabelText("Taste interval days"), { target: { value: "3" } });
+      fireEvent.change(within(openMenuView("Recurring checks")).getByLabelText("Taste interval days"), { target: { value: "3" } });
       const completed = JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0];
       expect(completed.checks[0]).toMatchObject({ lastCompletedDate: today, nextDueDate: addDaysForTest(today, 3), intervalDays: 3 });
       let draft: HTMLTextAreaElement | undefined;
       if (switchBatch) {
         fireEvent.click(screen.getByRole("button", { name: "Open Second jar" }));
-        openBatchTools();
+        openAdvancedLogger();
         fireEvent.click(screen.getByRole("button", { name: "Note" }));
         draft = screen.getByLabelText("Activity context") as HTMLTextAreaElement;
         fireEvent.change(draft, { target: { value: "Second jar unsaved draft" } });
@@ -2483,13 +2609,10 @@ describe("batch workflow", () => {
     const read = vi.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function (this: FileReader) { reader = this; });
     try {
       render(<App />);
-      openBatchTools();
-      fireEvent.click(screen.getByRole("button", { name: "Take photo" }));
+      const dialog = openPhotoLogger();
       const file = screen.getByLabelText("Photo") as HTMLInputElement;
       fireEvent.change(file, { target: { files: [new File(["old"], "old.jpg", { type: "image/jpeg" })] } });
       fireEvent.change(screen.getByLabelText("Caption"), { target: { value: "Submitted caption" } });
-      fireEvent.click(screen.getByRole("button", { name: "Add observation" }));
-      const dialog = screen.getByRole("dialog");
       fireEvent.submit(file.closest("form")!);
       expect(reader).toBeDefined();
       const selected = new File(["new draft"], "new-draft.jpg", { type: "image/jpeg" });
@@ -2517,8 +2640,7 @@ describe("batch workflow", () => {
     const read = vi.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function (this: FileReader) { reader = this; });
     try {
       render(<App />);
-      openBatchTools();
-      fireEvent.click(screen.getByRole("button", { name: "Take photo" }));
+      openPhotoLogger();
       const form = document.querySelector<HTMLFormElement>("#batch-activity-form")!;
       const logger = within(form);
       fireEvent.change(logger.getByLabelText("Photo"), { target: { files: [new File(["bytes"], "pending.jpg", { type: "image/jpeg" })] } });
@@ -2527,6 +2649,7 @@ describe("batch workflow", () => {
       fireEvent.click(logger.getByRole("button", { name: "Status change" }));
       fireEvent.change(logger.getByLabelText("Activity status"), { target: { value: "ready" } });
       fireEvent.click(logger.getByRole("button", { name: "Log activity" }));
+      openAdvancedLogger();
       fireEvent.click(logger.getByRole("button", { name: "Note" }));
       const draft = logger.getByLabelText("Activity context") as HTMLTextAreaElement;
       fireEvent.change(draft, { target: { value: "Keep this newer draft" } });
@@ -2555,8 +2678,7 @@ describe("batch workflow", () => {
     try {
       render(<App />);
       fireEvent.click(screen.getByRole("button", { name: `Open ${batch.name}` }));
-      openBatchTools();
-      fireEvent.click(screen.getByRole("button", { name: "Take photo" }));
+      openPhotoLogger();
       for (const name of ["first.jpg", "second.jpg"]) {
         fireEvent.change(screen.getByLabelText("Photo"), { target: { files: [new File([name], name, { type: "image/jpeg" })] } });
         fireEvent.submit(screen.getByRole("button", { name: "Log activity" }).closest("form")!);
@@ -2580,7 +2702,7 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "My batches" }));
     fireEvent.click(screen.getByRole("button", { name: "Start a batch" }));
     fireEvent.click(newBatchSubmit());
-    openBatchTools();
+    openAdvancedLogger();
     fireEvent.click(screen.getByRole("button", { name: "Note" }));
     fireEvent.change(screen.getByLabelText("Activity context"), {
       target: { value: "Unsaved cover-screen observation" },
@@ -2613,7 +2735,7 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sort batches by finish date" }));
     expect(overview.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Open Second jar", "Open First jar"]);
     fireEvent.click(screen.getByRole("button", { name: "Open First jar" }));
-    openBatchTools();
+    openAdvancedLogger();
     fireEvent.click(screen.getByRole("button", { name: "Note" }));
     const draft = screen.getByLabelText("Activity context");
     const logger = draft.closest("form");

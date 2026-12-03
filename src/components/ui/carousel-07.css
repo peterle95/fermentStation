@@ -1,0 +1,25 @@
+.carousel07 { --carousel07-card-width: 176px; --carousel07-card-height: 224px; width: 100%; max-width: 840px; min-width: 0; justify-self: center; margin-top: var(--space-6); container-type: inline-size; isolation: isolate; color-scheme: only dark; color: var(--ink-ground); }
+.carousel07-stage { position: relative; width: 100%; height: 300px; overflow: clip; touch-action: pan-y; user-select: none; cursor: grab; }
+.carousel07-stage:active { cursor: grabbing; }
+.carousel07-slide { position: absolute; top: 16px; left: calc(50% - var(--carousel07-card-width) / 2); width: var(--carousel07-card-width); height: var(--carousel07-card-height); }
+.carousel07 .carousel07-card { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 1px solid rgb(255 255 255 / 15%); border-radius: 16px; overflow: hidden; background: #1a1a1c; color: #fff; text-align: left; touch-action: pan-y; cursor: inherit; transition: none; }
+.carousel07 .carousel07-card:hover:not(:disabled) { background: #1a1a1c; border-color: rgb(255 255 255 / 50%); }
+.carousel07 .carousel07-card:active:not(:disabled) { transform: none; }
+.carousel07 .carousel07-card:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.carousel07-card > * { pointer-events: none; }
+.carousel07-image, .carousel07-shade, .carousel07-gradient { position: absolute; inset: 0; }
+.carousel07-image { display: grid; place-items: center; }
+.carousel07-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.carousel07-image > svg { width: 80px; height: 80px; }
+.carousel07-image .batch-photo-fallback { inset: 0; width: 100%; height: 100%; }
+.carousel07-shade { background: #000; }
+.carousel07-gradient { background: linear-gradient(to top, rgb(0 0 0 / 95%), rgb(0 0 0 / 10%) 65%, transparent); }
+.carousel07 .carousel07-badge { position: absolute; top: 12px; right: 12px; background: rgb(255 255 255 / 95%); color: #000; }
+.carousel07-copy { position: absolute; bottom: 16px; left: 12px; right: 12px; display: grid; gap: 4px; color: #fff; }
+.carousel07-copy strong { font-size: var(--type-label); font-weight: var(--type-label-weight); line-height: var(--type-label-leading); letter-spacing: var(--type-label-tracking); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.carousel07-copy > span { font-size: var(--type-meta); font-weight: var(--type-meta-weight); line-height: var(--type-meta-leading); letter-spacing: var(--type-meta-tracking); }
+@container (min-width: 640px) {
+  .carousel07-stage { --carousel07-card-width: 224px; --carousel07-card-height: 288px; height: 380px; }
+  .carousel07-copy { bottom: 24px; left: 20px; right: 20px; }
+  .carousel07-copy strong { font-size: var(--type-subheading); }
+}

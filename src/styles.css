@@ -292,9 +292,6 @@
   /* Calendar day circles (spec §3 calendar month grid): the bottom-row circle d 60 at most, otherwise the
      column (>= 44 on every supported width); today is ringed in --colour-rail at the selected-ring width;
      the check / finish markers inside a day and in the legend. */
-  --calendar-day: var(--nav-circle);
-  --calendar-ring: var(--bowed-stroke);
-  --calendar-marker: 10px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -463,7 +460,6 @@ input::file-selector-button,
 .queue-card,
 .queue-icon,
 .design-check-symbol,
-.next-action-icon,
 .checks-paused-row,
 .design-tip,
 .batch-photo-retry,
@@ -476,11 +472,6 @@ input::file-selector-button,
 .bd-filters [aria-pressed="true"],
 .small-card,
 .timeline-photo-frame,
-.batch-tools-shortcuts button,
-.batch-management > .next-action,
-.batch-management > .wb-panel,
-.batch-tools-danger button,
-.batch-components-shell,
 .component-button,
 .activity-logger-card,
 .profile-overview-intro,
@@ -492,7 +483,6 @@ input::file-selector-button,
 .profile-editor-head,
 .profile-editor-section,
 .profile-editor-card,
-.calendar-panel,
 .settings-card,
 .settings-recovery,
 .toggle-row,
@@ -524,7 +514,6 @@ input::file-selector-button,
 .queue-icon.overdue,
 .done .design-check-complete,
 .design-checks-view,
-.batch-management,
 .bd-seg,
 .bd-done,
 .bd-link,
@@ -533,7 +522,8 @@ input::file-selector-button,
 .start-batch-inputs legend,
 .profiles-screen,
 .calendar-screen,
-.calendar-day.selected,
+.calendar-panel,
+.cue-calendar-card,
 .calendar-overdue-mark,
 .settings-screen,
 .settings-state-label,
@@ -554,11 +544,11 @@ h1 { font-size: var(--type-headline); font-weight: var(--type-headline-weight); 
 .design-batch-copy h3, .design-empty-card > p:first-child, .design-profile-copy h2, .profile-editor-title-input { font-size: var(--type-title); font-weight: var(--type-title-weight); line-height: var(--type-title-leading); letter-spacing: var(--type-title-tracking); }
 .design-batch-profile, .meas-value-small { font-size: var(--type-title-light); font-weight: var(--type-title-light-weight); line-height: var(--type-title-light-leading); letter-spacing: var(--type-title-light-tracking); }
 h2, h3, h4, .sm-panel-brand { font-size: var(--type-heading); font-weight: var(--type-heading-weight); line-height: var(--type-heading-leading); letter-spacing: var(--type-heading-tracking); }
-.design-tip h3, .design-batch-words strong, .design-detail-top h2, .bd-id h3, .bd-mini strong, .design-input-summary h4, .batch-component-header h4, .profile-editor-note h3, .station-dialog-body h3, .settings-card h3, .checks-paused-row strong, .upcoming-body b, .profile-mobile-bar strong { font-size: var(--type-subheading); font-weight: var(--type-subheading-weight); line-height: var(--type-subheading-leading); letter-spacing: var(--type-subheading-tracking); }
+.design-tip h3, .design-batch-words strong, .design-detail-top h2, .bd-id h3, .bd-mini strong, .design-input-summary h4, .profile-editor-note h3, .station-dialog-body h3, .settings-card h3, .checks-paused-row strong, .upcoming-body b, .profile-mobile-bar strong { font-size: var(--type-subheading); font-weight: var(--type-subheading-weight); line-height: var(--type-subheading-leading); letter-spacing: var(--type-subheading-tracking); }
 .navigation button, .design-batch-words > span, .design-topbar-copy p, .design-check-copy strong, .toggle-row, .trash-item > span, .summary-row-label { font-size: var(--type-row); font-weight: var(--type-row-weight); line-height: var(--type-row-leading); letter-spacing: var(--type-row-tracking); }
-body, input, select, textarea, .station-dialog, .design-view-heading p, .screen-intro, .design-empty-checks, .checks-caught-up, .checks-paused p, .design-tip p, .timeline-entry, .batch-tools-heading p, .batch-tool-feedback, .batch-tools-danger p, .next-action p, .component-check-state, .station-dialog-body dd, .profile-card-guidance, .profile-editor-intro, .profile-editor-check-empty, .profile-editor-card > p, .calendar-helper, .calendar-empty, .settings-recovery ul, .settings-card p { font-size: var(--type-body); font-weight: var(--type-body-weight); line-height: var(--type-body-leading); letter-spacing: var(--type-body-tracking); }
-button, .small-card-tag, summary, .summary-row-count, .station-dialog-heading h2, .section-label a, .field-error, .calendar-day, .design-toast, .profile-editor-toast, .status, .design-badge, .zone, .bd-ring b, .recipe-measure > span, .batch-component-step, .component-field, .component-check-status, .station-field, .quick-log-fields label, .profile-facts, .profile-editor-status, .profile-editor-field, .profile-editor-check-row label, .profile-editor-guidance-head, .profile-editor-guidance-row, .settings-state-label, .settings-card label, .settings-exchange input[type="file"] { font-size: var(--type-label); font-weight: var(--type-label-weight); line-height: var(--type-label-leading); letter-spacing: var(--type-label-tracking); }
-small, .small-card-chip, .optional, .hint, .muted-copy, .eyebrow, .big-number-caption, .design-summary-label p, .design-stat-row > div:first-child, .design-stat-number > span, .design-section-head > span:not(.design-badge), .design-batch-label, .design-photo-label, .design-check-copy > span, .checks-paused-row > span > span, .upcoming-strip time, .upcoming-strip button > div, .detail-check-state, .bd-id p, .bd-kick, .bd-chip, .bd-safe, .bd-axis, .bd-empty, .bd-mini time, .bd-label, .bd-quick-item span, .bd-ring small, .timeline-description, .timeline-entry > time, .bd-steps, .wb-panel > h4 > span, .meas-label, .meas-note, .component-pair-label, .component-empty, .station-dialog-body dl, .station-helper, .station-options, .quick-log-actions > span, .logger-options, .profile-toolbar, .profile-card-link, .profile-editor-eyebrow, .profile-editor-kicker, .profile-editor-suffix i, .profile-editor-check-unit, .calculation-reason, .profile-editor-meta > div, .calendar-weekdays, .calendar-legend, .upcoming-date span, .upcoming-body p, .setting-export, .settings-version { font-size: var(--type-meta); font-weight: var(--type-meta-weight); line-height: var(--type-meta-leading); letter-spacing: var(--type-meta-tracking); color: var(--ink-meta); }
+body, input, select, textarea, .station-dialog, .design-view-heading p, .screen-intro, .design-empty-checks, .checks-caught-up, .checks-paused p, .design-tip p, .timeline-entry, .batch-menu-feedback, .component-check-state, .station-dialog-body dd, .profile-card-guidance, .profile-editor-intro, .profile-editor-check-empty, .profile-editor-card > p, .calendar-helper, .calendar-empty, .settings-recovery ul, .settings-card p { font-size: var(--type-body); font-weight: var(--type-body-weight); line-height: var(--type-body-leading); letter-spacing: var(--type-body-tracking); }
+button, .small-card-tag, summary, .summary-row-count, .station-dialog-heading h2, .section-label a, .field-error, .calendar-day, .design-toast, .profile-editor-toast, .status, .design-badge, .zone, .bd-ring b, .recipe-measure > span, .component-field, .component-check-status, .station-field, .quick-log-fields label, .profile-facts, .profile-editor-status, .profile-editor-field, .profile-editor-check-row label, .profile-editor-guidance-head, .profile-editor-guidance-row, .settings-state-label, .settings-card label, .settings-exchange input[type="file"] { font-size: var(--type-label); font-weight: var(--type-label-weight); line-height: var(--type-label-leading); letter-spacing: var(--type-label-tracking); }
+small, .small-card-chip, .optional, .hint, .muted-copy, .eyebrow, .big-number-caption, .design-summary-label p, .design-stat-row > div:first-child, .design-stat-number > span, .design-section-head > span:not(.design-badge), .design-batch-label, .design-photo-label, .design-check-copy > span, .checks-paused-row > span > span, .upcoming-strip time, .upcoming-strip button > div, .detail-check-state, .bd-id p, .bd-kick, .bd-chip, .bd-safe, .bd-axis, .bd-empty, .bd-mini time, .bd-label, .bd-quick-item span, .bd-ring small, .timeline-description, .timeline-entry > time, .bd-steps, .meas-label, .meas-note, .component-pair-label, .component-empty, .station-dialog-body dl, .station-helper, .station-options, .quick-log-actions > span, .logger-options, .profile-toolbar, .profile-card-link, .profile-editor-eyebrow, .profile-editor-kicker, .profile-editor-suffix i, .profile-editor-check-unit, .calculation-reason, .profile-editor-meta > div, .calendar-weekdays, .calendar-legend, .upcoming-date span, .upcoming-body p, .setting-export, .settings-version { font-size: var(--type-meta); font-weight: var(--type-meta-weight); line-height: var(--type-meta-leading); letter-spacing: var(--type-meta-tracking); color: var(--ink-meta); }
 strong, b, .warning { font-weight: var(--type-title-weight); }
 
 /* Bowed outline (spec §2.3): the one silhouette for every large card. Straight sides, top and
@@ -895,7 +885,7 @@ button.design-batch-swipe.glass:hover:not(:disabled) { --glass: var(--batch-swip
 .checks-upcoming { margin-top: var(--space-8); }
 .queue-grid, .design-all-checks { display: grid; gap: var(--space-4); }
 .queue-card { display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--colour-background); }
-.queue-icon, .design-check-symbol, .next-action-icon { display: grid; place-items: center; flex: none; width: var(--target-min); height: var(--target-min); border-radius: var(--radius-control); background: var(--colour-emblem); }
+.queue-icon, .design-check-symbol { display: grid; place-items: center; flex: none; width: var(--target-min); height: var(--target-min); border-radius: var(--radius-control); background: var(--colour-emblem); }
 .queue-icon.overdue { background: var(--colour-surface-inverse); color: var(--ink-attention); }
 .design-check-copy { flex: 1; min-width: 0; padding: var(--space-2) 0; border: 0; border-radius: var(--radius-line); text-align: left; }
 .design-check-copy strong { display: block; overflow-wrap: anywhere; }
@@ -1037,21 +1027,7 @@ button.design-batch-swipe.glass:hover:not(:disabled) { --glass: var(--batch-swip
 .bd-steps { display: grid; gap: var(--space-2); padding-left: 1.3em; }
 .bd-link { display: inline-flex; align-items: center; justify-self: start; gap: var(--space-2); min-height: var(--target-min); padding: 0 var(--space-4); border: 0; background: var(--colour-surface-inverse); }
 .bd-link svg { width: 18px; height: 18px; }
-.workbench, .wb-rail, .wb-main { display: contents; }
-.batch-management { order: 5; display: grid; gap: var(--space-6); min-width: 0; container-type: inline-size; }
-.batch-tools-heading { order: -4; display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-4); padding-top: var(--space-6); border-top: 1px solid currentColor; }
-.batch-tools-heading > div { flex: 1 1 220px; min-width: 0; }
-.batch-tools-heading h3 { margin-block: var(--space-2); }
-.batch-tools-shortcuts { order: -3; display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.batch-tools-shortcuts button { flex: 1 1 160px; background: var(--colour-action); }
-.batch-tool-feedback { order: -2; overflow-wrap: anywhere; }
-.batch-tool-feedback:empty { display: none; }
-.batch-workspace-head { order: -1; }
-.batch-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-.batch-management > .wb-panel { padding: var(--card-padding); --fill: var(--colour-background); }
-.batch-tools-danger { order: 3; display: grid; gap: var(--space-4); padding: var(--card-padding); --fill: var(--colour-surface-inverse); --stroke: currentColor; --stroke-w: var(--stroke-width); }
-.batch-tools-danger h4 { margin-bottom: var(--space-2); }
-.batch-tools-danger button { justify-self: start; background: var(--colour-background); }
+.workbench, .wb-main { display: contents; }
 /* Animated delete button (src/components/DeleteButton.tsx): a red trash icon, a red dashed border while it runs,
    then the lime "Deleted" fill before the item goes. !important beats the frosted .glass fill on timeline rows. */
 .delete-button-trash { fill: var(--colour-figure); }
@@ -1064,11 +1040,7 @@ button.design-batch-swipe.glass:hover:not(:disabled) { --glass: var(--batch-swip
 .batch-menu-row { background: none; }
 .batch-menu-row:is(:hover:not(:disabled), :focus-visible) { background: var(--colour-row); }
 .batch-menu hr { background: var(--colour-hairline); }
-.next-action { display: grid; grid-template-columns: var(--target-min) minmax(0, 1fr); gap: var(--space-3); padding: var(--card-padding); --fill: var(--colour-surface); }
-.next-action p { margin-top: var(--space-2); }
-.next-action .next-action-kick { margin-top: 0; }
-.next-action-complete { grid-column: 2; justify-self: start; background: var(--colour-action); }
-.wb-panel > h4 { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; margin-bottom: var(--space-4); }
+.batch-menu-back { background: var(--colour-row); }
 .meas-grid { display: grid; gap: var(--small-card-spacing); }
 /* A measurement is a small card (lilac; .small-card-blue below the range); outside its zone it takes the yellow fill. */
 .meas-alert { --fill: var(--colour-surface); }
@@ -1078,38 +1050,15 @@ button.design-batch-swipe.glass:hover:not(:disabled) { --glass: var(--batch-swip
 .measurement-zone { position: relative; height: 8px; margin: var(--space-4) 6px; border: 1px solid var(--colour-border); border-radius: var(--radius-control); background: var(--colour-action); }
 .measurement-zone i { position: absolute; top: 50%; width: 12px; height: 12px; border: 2px solid var(--colour-background); border-radius: 50%; background: var(--colour-text); transform: translate(-50%, -50%); }
 
-/* Advanced configuration shares tokens, never an isolated legacy palette. */
-.batch-components-shell {
-  --component-bg: var(--colour-background);
-  --component-surface: var(--colour-background);
-  --component-warm: var(--colour-surface);
-  --component-fg: var(--colour-text);
-  --component-muted: var(--colour-text-muted);
-  --component-meta: var(--colour-text);
-  --component-border: var(--colour-border);
-  --component-border-soft: var(--colour-border);
-  --component-accent: var(--colour-action);
-}
-.batch-components-grid { display: grid; align-items: start; gap: var(--space-6); }
-.batch-component-card { min-width: 0; display: grid; gap: var(--space-4); padding: var(--card-padding); overflow-wrap: anywhere; }
-.batch-component-card:first-child { --fill: var(--colour-accent); }
-.batch-component-card:nth-child(3) { --fill: var(--colour-surface); }
-.batch-component-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-4); }
-.batch-component-header h4 { flex: 1; }
-.batch-component-step { display: grid; place-items: center; flex: 0 0 var(--target-min); width: var(--target-min); height: var(--target-min); border: 1px solid currentColor; border-radius: 50%; }
+/* The batch menu's drill-in editors (BatchMenu views): fields and check rows on the white card. */
 .component-field, .component-check { display: grid; gap: var(--space-3); }
-.component-check { padding-block: var(--space-4); border-top: 1px solid var(--component-border); }
-.component-check-meta { display: grid; gap: var(--space-3); }
+.component-check { padding-block: var(--space-4); border-top: 1px solid var(--colour-hairline); }
+.component-check-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .component-check-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .component-check-actions button { flex: 1; padding-inline: var(--space-3); }
 .component-button-primary, .component-check-actions .component-button { background: var(--colour-action); }
 .component-check-state { padding: var(--space-3) var(--space-6); border-radius: var(--radius-line); background: var(--colour-action-alt); }
 .component-check-status { justify-self: start; padding: var(--space-2) var(--space-4); border: 1px solid currentColor; border-radius: var(--radius-control); }
-@container (min-width: 680px) {
-  .batch-components-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .component-check-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .meas-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 /* One permanent observation dialog: static inline or native top-layer modal. */
 /* The section is never bowed; its card is the inner .activity-logger-card, which carries "bowed" only while the
@@ -1252,41 +1201,12 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
 .profile-editor-meta > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--editor-border); padding-top: var(--space-3); }
 .profile-editor-note { --fill: var(--colour-accent); }
 
-/* Calendar: a white month island and pastel agenda capsules on the black ground. */
+/* Calendar: only Cue's compact dark month grid and month controls. */
 .calendar-screen { padding: 0; background: transparent; }
-.calendar-layout { display: grid; grid-template-columns: minmax(380px, 1.2fr) minmax(0, 1fr); align-items: start; gap: var(--space-6); margin-top: var(--space-6); }
-.calendar-panel { min-width: 0; padding: var(--card-padding); }
+.calendar-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; margin-top: var(--space-6); }
+.calendar-panel { min-width: 0; width: 100%; max-width: 840px; justify-self: center; padding: 0; background: var(--colour-surface-inverse); color-scheme: only dark; }
 .calendar-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-6); }
 .calendar-nav { display: flex; align-items: center; gap: var(--space-2); }
-.calendar-weekdays, .calendar-grid { display: grid; gap: var(--space-1); }
-.calendar-week, .calendar-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); }
-.calendar-weekdays { margin-bottom: var(--space-2); text-align: center; }
-/* Day circles (spec §3 calendar: §1.4/§1.5 circle geometry, >= 44): as wide as the column up to --calendar-day.
-   Event days take the emblem fill, the selected day is black like a selected row, today gets the stack-ring
-   colour as a border (a border, so the focus ring stays free). An event day's button covers the whole circle,
-   ring included, so the target is the circle's full width. */
-.calendar-day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-self: center; width: min(100%, var(--calendar-day)); min-width: 0; aspect-ratio: 1; border: var(--calendar-ring) solid transparent; border-radius: 50%; padding: 0; }
-.calendar-day.has-events { background: var(--colour-emblem); }
-.calendar-day.today { border-color: var(--colour-rail); }
-.calendar-day.selected { background: var(--colour-surface-inverse); }
-.calendar-day-button { position: absolute; inset: calc(-1 * var(--calendar-ring)); display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; max-width: none; min-height: 0; border: 0; border-radius: 50%; padding: 0; }
-.calendar-day-button:hover:not(:disabled) { background: var(--colour-action); }
-.calendar-day-number { font-variant-numeric: tabular-nums; }
-.calendar-markers { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1); }
-.calendar-markers i, .calendar-legend i { display: block; width: var(--calendar-marker); height: var(--calendar-marker); border: var(--stroke-width) solid var(--colour-border); border-radius: 50%; }
-.calendar-markers .event-check, .legend-check i { background: var(--colour-surface); }
-.calendar-markers .event-finish, .legend-ready i { background: var(--colour-action); }
-.calendar-legend { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-6); }
-.calendar-legend > span { display: inline-flex; align-items: center; gap: var(--space-2); }
-.calendar-helper { margin-top: var(--space-4); }
-.calendar-lists { display: grid; gap: var(--space-8); }
-.calendar-section-label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
-.upcoming-list { display: grid; gap: var(--small-card-spacing); }
-.upcoming-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); width: 100%; text-align: left; }
-.upcoming-item:hover { transform: translateY(-2px); }
-.calendar-overdue-mark { display: grid; place-items: center; width: var(--target-min); height: var(--target-min); border-radius: var(--radius-control); background: var(--colour-surface-inverse); color: var(--ink-attention); }
-.upcoming-date { display: grid; justify-items: center; flex: none; min-width: var(--target-min); }
-.upcoming-body { flex: 1; min-width: 112px; }
 .upcoming-batch-picker { display: grid; gap: var(--space-4); }
 .upcoming-batch-choice small { display: block; }
 .settings-screen { min-width: 0; }
@@ -1378,7 +1298,6 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
   .navigation button[aria-current="page"] .nav-mark { background: none; }
   .design-date-chip { display: none; }
   .profile-list { grid-template-columns: minmax(0, 1fr); }
-  .calendar-layout { grid-template-columns: minmax(0, 1fr); }
   .profile-editor-check-row { grid-template-columns: minmax(0, 1fr) 88px auto var(--target-min); }
 }
 
@@ -1485,9 +1404,10 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
   .setting-row { align-items: stretch; flex-direction: column; }
   .setting-body { min-width: 0; }
   .settings-card > button { justify-self: stretch; }
-  .calendar-panel { padding: var(--space-4) 0; }
-  .calendar-head, .calendar-legend, .calendar-helper { padding-inline: var(--space-4); }
-  .upcoming-item .small-card-tag { margin-left: auto; }
+  .calendar-layout { margin-top: 0; }
+  .calendar-panel { padding: 0; }
+  .calendar-screen { margin-inline: calc(var(--space-2) - var(--layout-edge)); }
+  .calendar-head { padding-inline: var(--space-4); }
   .calendar-screen, .settings-screen, .profiles-screen, .design-checks-view { padding: var(--space-4); }
   .calendar-screen, .design-checks-view, .settings-screen, .profiles-screen { padding: 0; }
   /* Bottom sheet: full width, anchored to the bottom edge, bowed top and a flat bottom; the scrim stays
@@ -1498,15 +1418,13 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
   .calendar-head h2 { font-size: var(--type-subheading); font-weight: var(--type-subheading-weight); line-height: var(--type-subheading-leading); letter-spacing: var(--type-subheading-tracking); }
 }
 
-/* Seven 44 px day circles need 308 px, more than the pane leaves inside its page edges below 380 px (272 at 320).
+/* Seven 44 px day targets need 308 px, more than the pane leaves inside its page edges below 380 px (272 at 320).
    There the whole calendar screen spans the pane edge to edge, so its box holds the grid, and its text takes the
    page edge back as padding. */
 @media (max-width: 379px) {
   .calendar-screen { margin-inline: calc(-1 * var(--layout-edge)); }
-  .calendar-screen .screen-head, .calendar-lists { padding-inline: var(--layout-edge); }
   .calendar-panel { padding-inline: var(--space-1); }
-  .calendar-weekdays, .calendar-grid, .calendar-week { gap: 0; }
-  .calendar-head, .calendar-legend, .calendar-helper { padding-inline: calc(var(--layout-edge) - var(--space-1)); }
+  .calendar-head { padding-inline: calc(var(--layout-edge) - var(--space-1)); }
   .navigation { padding-inline: var(--safe-left) var(--safe-right); }
   /* Batch filter: four circles and the "Attention" capsule need about 310 px; the gaps and the capsule's padding
      narrow (the circles stay --target-min) to fit 288; the extra end padding balances the word's trailing tracking. */
@@ -1614,7 +1532,6 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
 .calculation-amount small { font-size: var(--type-subheading); font-weight: var(--type-subheading-weight); line-height: var(--type-subheading-leading); letter-spacing: var(--type-subheading-tracking); color: inherit; }
 .calculation-name { font-size: var(--type-subheading); font-weight: var(--type-subheading-weight); line-height: var(--type-subheading-leading); letter-spacing: var(--type-subheading-tracking); }
 .calculation-list { display: grid; gap: var(--space-2); margin: 0; padding-left: var(--space-6); overflow-wrap: anywhere; }
-.batch-components-shell .calculation-card { margin-top: var(--space-3); }
 .starter-profile-settings > button { justify-self: start; }
 
 /* PWA update toast: floats above the phone nav and the safe area; glass fill like the nav capsule. */

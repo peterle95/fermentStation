@@ -35,9 +35,11 @@ const openDetail = [
 // link is an in-app destination). Below 1024 the menu toggle is hidden, so that optional tap is skipped and the
 // rail button, or the phone row's PillNav item (< 600, its button names its destination), is tapped instead.
 const menuLinks = { today: "/", checks: "/checks", calendar: "/calendar", profiles: "/profiles" };
-const navigateTo = (destination) => [
+const navigateTo = (destination, motion = false) => [
   { tap: ".app-menu .sm-toggle", optional: true },
+  ...(motion ? [{ waitForStill: ".app-menu" }] : []),
   { tap: `.navigation .nav-${destination}, .phone-navigation .pill-nav-item[data-destination="${destination}"], .app-menu .sm-panel-item[href="${menuLinks[destination]}"]` },
+  ...(motion ? [{ waitForStill: ".app-menu" }] : []),
 ];
 const desktopViewports = ["1440x900", "1024x768"];
 
@@ -49,11 +51,20 @@ const surfaces = [
   { name: "overview-filter", description: "Batch overview with the Attention filter chosen", steps: [{ waitFor: ".design-batch-card" }, { tap: '.batch-filter [aria-label="Attention"]' }, { waitFor: '.batch-filter [aria-label="Attention"][aria-checked="true"]' }] },
   { name: "batch-detail", description: `Batch detail (${detailBatch})`, steps: openDetail },
   { name: "observation-logger", description: "Batch detail with the Add observation logger open", steps: [...openDetail, { tap: ".design-detail .design-record-observation" }, { waitFor: "dialog.observation-logger.station-dialog[open]" }] },
-  { name: "batch-tools", description: "Batch detail with Batch tools open, scrolled to the tools", steps: [...openDetail, { tap: '.design-detail button[aria-label="Batch menu"]' }, { waitFor: "#batch-menu:not([hidden])" }, { tap: '#batch-menu button[aria-controls="batch-management"]' }, { waitFor: "#batch-management:not([hidden])" }, { scrollTo: "#batch-management" }] },
+  // 2026-12-02: the Batch tools section is gone; each tool opens inside the Batch menu card (drill in).
+  { name: "batch-menu-dates", description: `Batch menu drilled into Batch dates (${detailBatch})`, steps: [...openDetail, { tap: '.design-detail button[aria-label="Batch menu"]' }, { waitFor: "#batch-menu:not([hidden])" }, { tap: '#batch-menu [data-view="dates"]' }, { waitFor: "#batch-menu .batch-menu-tool" }] },
+  { name: "batch-menu-checks", description: `Batch menu drilled into Recurring checks (${detailBatch})`, steps: [...openDetail, { tap: '.design-detail button[aria-label="Batch menu"]' }, { waitFor: "#batch-menu:not([hidden])" }, { tap: '#batch-menu [data-view="checks"]' }, { waitFor: "#batch-menu .batch-menu-tool" }] },
   { name: "batch-menu", description: `Batch menu open over the detail (${detailBatch})`, steps: [...openDetail, { tap: '.design-detail button[aria-label="Batch menu"]' }, { waitFor: "#batch-menu:not([hidden])" }] },
   { name: "upcoming-strip", description: "Checks view scrolled to the Upcoming · next 7 days strip", steps: [...navigateTo("checks"), { waitFor: ".upcoming-strip .small-card" }, { scrollTo: ".upcoming" }] },
   { name: "checks", description: "Checks view", steps: [...navigateTo("checks"), { waitFor: ".design-checks-view" }] },
   { name: "calendar", description: "Calendar", steps: [...navigateTo("calendar"), { waitFor: ".calendar-screen" }] },
+  { name: "calendar-picker", description: "Calendar day with multiple batches", steps: [...navigateTo("calendar"), { tap: '.cue-calendar-trigger[aria-label^="Choose a batch"]' }, { waitFor: ".cue-calendar-card[open]" }] },
+  { name: "calendar-summary", description: "Calendar batch summary with the shared swipe action", steps: [...navigateTo("calendar"), { tap: '.cue-calendar-trigger[aria-label^="Choose a batch"]' }, { tap: ".cue-calendar-choices button" }, { waitFor: ".cue-calendar-action .design-batch-swipe" }] },
+  { name: "calendar-photo", description: "Single-batch photo expansion, close and reopen with full motion", motion: true, steps: [...navigateTo("calendar", true), { tap: '.cue-calendar-trigger[aria-label^="Open "]' }, { waitFor: ".cue-calendar-card[open]" }, { waitForStill: ".cue-calendar-card" }, { tap: '.cue-calendar-card button[aria-label="Close"]' }, { waitFor: '.calendar-panel:not(:has(dialog[open])) .cue-calendar-trigger' }, { tap: '.cue-calendar-trigger[aria-label^="Open "]' }, { waitFor: ".cue-calendar-card[open]" }, { waitForStill: ".cue-calendar-card" }] },
+  { name: "calendar-swipe", description: "Batch opened by swiping from its calendar summary", steps: [...navigateTo("calendar"), { tap: '.cue-calendar-trigger[aria-label^="Choose a batch"]' }, { tap: ".cue-calendar-choices button" }, { swipe: ".cue-calendar-action .design-batch-circle" }, { waitFor: ".design-detail .batch-workspace" }] },
+  { name: "calendar-carousel", description: "Real batches stacked below the calendar in finish-date order", steps: [...navigateTo("calendar"), { scrollTo: ".carousel07" }, { waitFor: ".carousel07-card" }] },
+  { name: "calendar-carousel-drag", description: "Drag the stacked cards without opening a batch", motion: true, steps: [...navigateTo("calendar", true), { scrollTo: ".carousel07" }, { swipe: '.carousel07-slide[data-active="true"] button' }, { waitFor: '.carousel07-stage:not([data-active-index="0"])' }, { waitForStill: ".carousel07-slide" }] },
+  { name: "calendar-carousel-open", description: "Open the centred carousel card by tapping it", steps: [...navigateTo("calendar"), { scrollTo: ".carousel07" }, { tap: '.carousel07-slide[data-active="true"] button' }, { waitFor: ".design-detail .batch-workspace" }] },
   { name: "profiles", description: "Fermentation profiles", steps: [...navigateTo("profiles"), { waitFor: ".profiles-screen .profile-card" }] },
   { name: "profile-editor", description: "Profile editor (Kimchi)", steps: [...navigateTo("profiles"), { swipe: '.design-batch-swipe[aria-label="Edit Kimchi"]' }, { waitFor: ".app-shell.profile-editor-shell" }] },
   { name: "profile-editor-checks", description: "Profile editor (Kimchi), Checks section", steps: [...navigateTo("profiles"), { swipe: '.design-batch-swipe[aria-label="Edit Kimchi"]' }, { waitFor: ".app-shell.profile-editor-shell" }, { tap: '.profile-editor-tabs [role="radio"][aria-label="Checks"]' }, { waitFor: '.profile-editor-section[data-section="checks"]:not([hidden])' }] },
@@ -339,11 +350,15 @@ async function waitForVisible(selector, timeout) {
   return false;
 }
 
-// Resolves once no inline style under the selector has changed for 300 ms (script-driven animation has settled).
+// Wait for script-driven styles and finite CSS/Web Animations to settle for 300 ms.
 async function waitForStill(selector, timeout) {
   const snapshot = () => {
     const root = document.querySelector(selector);
-    return root ? [root, ...root.querySelectorAll("*")].map((element) => element.getAttribute("style") ?? "").join("|") : null;
+    if (!root) return null;
+    const animations = root.getAnimations({ subtree: true }).filter((animation) =>
+      animation.playState === "running" && animation.effect?.getTiming().iterations !== Infinity);
+    return [root, ...root.querySelectorAll("*")].map((element) => element.getAttribute("style") ?? "").join("|") +
+      animations.map((animation) => animation.currentTime).join("|");
   };
   const end = performance.now() + timeout;
   let previous = snapshot();

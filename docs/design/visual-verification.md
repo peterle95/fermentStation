@@ -54,11 +54,19 @@ Surfaces (`-s`):
 | `overview` | Batch overview (My batches) | app start |
 | `batch-detail` | Batch detail for "Napa cabbage kimchi" | slide its card's pill circle to the pill's right end (a tap does not open a card) |
 | `observation-logger` | Batch detail with the Add observation logger open | tap "Add observation" |
-| `batch-tools` | Batch tools, scrolled into view | tap "Batch menu", then its "All batch tools" row |
+| `batch-menu-dates` | Batch menu drilled into Batch dates (2026-12-02; no baseline) | tap "Batch menu", then its "Batch dates" row |
+| `batch-menu-checks` | Batch menu drilled into Recurring checks (2026-12-02; no baseline) | tap "Batch menu", then its "Recurring checks" row |
 | `batch-menu` | Batch menu dropdown open over the batch detail (2026-12-02; no baseline) | its card, then "Batch menu" |
 | `upcoming-strip` | Checks view scrolled to the Upcoming · next 7 days strip (added in ticket 11; no baseline capture, the pre-rework baseline predates it) | navigate to Checks |
 | `checks` | Checks view | navigation (desktop: open the StaggeredMenu, choose the item; below 1024: rail or phone row) |
-| `calendar` | Calendar | navigation (as `checks`) |
+| `calendar` | Wide responsive grid with rounded square cells, batch photos/dots and the stacked batch carousel below; no intro, legend or agenda lists | navigation (as `checks`) |
+| `calendar-picker` | Calendar batch chooser, with each batch's colored dot | Calendar, tap a multi-batch day |
+| `calendar-summary` | Black expansion card with profile photograph, scheduled events, dates and the shared swipe pill | Calendar, tap a multi-batch day, choose a batch |
+| `calendar-photo` | Single-batch preview, opened, closed and reopened with full motion | Calendar, tap a photo day, close, reopen |
+| `calendar-swipe` | Full batch detail opened by the preview's swipe pill | Calendar, choose a batch, swipe for more |
+| `calendar-carousel` | Stacked real-batch cards ordered by finish date, with photo, status and expected date; no arrows or counter | Calendar, scroll below the grid |
+| `calendar-carousel-drag` | Full-motion drag changes the centred card without opening it | Calendar, scroll to the stack, drag a card |
+| `calendar-carousel-open` | Batch detail opened directly from a carousel card | Calendar, tap the centred card |
 | `profiles` | Fermentation profiles | navigation (as `checks`) |
 | `profile-editor` | Profile editor for Kimchi | tap "Edit Kimchi" |
 | `batch-creation` | Start a batch dialog | tap "Start a batch" |
@@ -141,11 +149,10 @@ Findings on the baseline (60 captures, 0 failed):
 - Horizontal document overflow: none.
 - Vertical document overflow: 49 captures. `.sr-only` headings and labels inside `.design-dashboard` and `.design-detail` (and `.calendar-event-date` inside `main`) are `position: absolute`, but their scroll containers are not positioned, so they escape the scroller and make the whole document scroll. On the desktop overview the document is 4546 px tall and a page scrollbar is visible at the right edge.
 - Surface overflow: `section.calendar-screen` at 320x640 (content 296 px in a 272 px box).
-- Clipped controls: the batch-tools Notifications button (`.batch-head-notifications`) has text wider than its 50 px box at every viewport.
 - Small targets: Settings segmented buttons, "On"/"Off" (39-41 px wide) at 768 px and wider, and the notification "All"/"Off" segment at 320 px.
 - Page errors: none.
 
-Surfaces added after the baseline have no baseline captures: `upcoming-strip` (ticket 11) and `trash`, `batch-picker`, `profile-overview`, `batch-dates`, `station-info` (ticket 14), `menu-open` (2026-11-14), `batch-recipe` (2026-11-28) and `batch-menu` (2026-12-02). The index shows only the current capture for them, and the end-of-run comparison skips them. Do not recapture the baseline to fill the gap.
+Surfaces added after the baseline have no baseline captures: `upcoming-strip` (ticket 11) and `trash`, `batch-picker`, `profile-overview`, `batch-dates`, `station-info` (ticket 14), `menu-open` (2026-11-14), `batch-recipe` (2026-11-28), and `batch-menu`, `batch-menu-dates` and `batch-menu-checks` (2026-12-02). The index shows only the current capture for them, and the end-of-run comparison skips them. Do not recapture the baseline to fill the gap.
 
 ## Git
 

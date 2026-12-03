@@ -86,7 +86,7 @@ describe("Swipe-derived design contract", () => {
       }
     }
     expect(styles).not.toMatch(/--bg:|--accent:/);
-    for (const layer of ["editor", "component"]) {
+    for (const layer of ["editor"]) {
       const definitions = [...styles.matchAll(new RegExp(`--${layer}-[\\w-]+: ([^;]+);`, "g"))];
       expect(definitions.length).toBeGreaterThan(5);
       expect(definitions.every(([, value]) => /^var\(--colour-[\w-]+\)$/.test(value))).toBe(true);
@@ -99,7 +99,7 @@ describe("Swipe-derived design contract", () => {
   });
 
   it("paints avatar and emblem circles in the board's second lilac", () => {
-    for (const selector of [".design-avatar", ".queue-icon, .design-check-symbol, .next-action-icon"]) {
+    for (const selector of [".design-avatar", ".queue-icon, .design-check-symbol"]) {
       expect(rule(selector)).toContain("background: var(--colour-emblem)");
     }
   });
@@ -138,7 +138,7 @@ describe("Swipe-derived design contract", () => {
     expect(rule("input, select, textarea")).toContain("min-height: var(--input-height)");
     expect(rule("textarea")).toContain("border-radius: var(--radius-line)");
     // The dialog sheet takes the measured sheet inset instead (see "sheet and field on black").
-    for (const selector of [".batch-component-card", ".settings-card", ".profile-card", ".profile-editor-section"]) {
+    for (const selector of [".settings-card", ".profile-card", ".profile-editor-section"]) {
       expect(rule(selector)).toContain("var(--card-padding)");
     }
   });
@@ -341,7 +341,7 @@ describe("bowed outline primitive (docs/design/swipe-component-spec.md §2)", ()
   // Gap 1 of the spec: every large card takes its silhouette from the primitive.
   const bowedCards = [
     "design-batch-card", "design-summary", "profile-card", "profile-editor-section",
-    "profile-editor-head", "calendar-panel", "settings-card", "batch-component-card", "summary-row", "small-card",
+    "profile-editor-head", "settings-card", "summary-row", "small-card",
     // Ticket 12: the former rounded rectangles.
     "empty-state", "ios-install-guide", "design-tip", "design-input-summary", "next-action", "wb-panel",
     "batch-tools-danger", "profile-overview-intro", "start-batch-basics", "profile-editor-card",
@@ -358,12 +358,11 @@ describe("bowed outline primitive (docs/design/swipe-component-spec.md §2)", ()
   const legacyCardRadius: string[] = [];
 
   it("moves the last legacy rounded rectangles onto the bowed card, the small card, the capsule or a photo frame", () => {
-    for (const name of ["design-empty-checks", "calendar-empty"]) expect(app).toContain(`className="${name} small-card bowed"`);
+    expect(app).toContain('className="design-empty-checks small-card bowed"');
     for (const selector of [".queue-card"]) expect(rule(selector)).toContain("border-radius: var(--radius-control)");
     // The detail photo frame is bowed (ticket 19): its colour is --fill, never a box of its own.
     expect(app).toContain('style={detail && !photo ? { "--fill": visual.color } as CSSProperties : undefined}');
     expect(rule(".design-detail-photo")).not.toMatch(/border|background/);
-    expect(rule(".batch-tools-danger")).toContain("--stroke-w: var(--stroke-width)");
     expect(app).not.toMatch(/className="[^"]*\bactivity-logger\b[^"]*\bbowed\b/);
   });
 
@@ -521,16 +520,17 @@ describe("responsive workflow safeguards", () => {
     expect(rule(".design-selected .design-dashboard", singlePane)).toContain("display: none");
     expect(rule(".design-selected .design-detail", singlePane)).toContain("display: block");
     expect(rule(".design-selected .design-detail", singlePane)).toContain("var(--safe-bottom)");
-    expect(rule(".workbench, .wb-rail, .wb-main")).toContain("display: contents");
+    expect(rule(".workbench, .wb-main")).toContain("display: contents");
   });
 
   it("keeps narrow calendar targets inside the calendar screen's own box rather than overflowing it", () => {
     const narrow = styles.slice(styles.indexOf("@media (max-width: 379px)"));
     // The screen spans the pane edge to edge (no child is wider than the section), its text takes the edge back.
     expect(rule(".calendar-screen", narrow)).toBe(" margin-inline: calc(-1 * var(--layout-edge)); ");
-    expect(rule(".calendar-screen .screen-head, .calendar-lists", narrow)).toContain("padding-inline: var(--layout-edge)");
+    expect(rule(".calendar-head", narrow)).toContain("padding-inline: calc(var(--layout-edge) - var(--space-1))");
     expect(rule(".calendar-panel", narrow)).toContain("padding-inline: var(--space-1)");
-    expect(rule(".calendar-weekdays, .calendar-grid, .calendar-week", narrow)).toContain("gap: 0");
+    const calendar = read("./components/ui/cue-cell-to-card-calendar-expansion.css");
+    expect(rule(".cue-calendar-week, .cue-calendar-weekdays", calendar.slice(calendar.indexOf("@media (max-width: 379px)")))).toContain("gap: 0");
     expect(styles).not.toMatch(/\.calendar-panel \{[^}]*width: calc\(100% \+/);
   });
 
@@ -540,8 +540,8 @@ describe("responsive workflow safeguards", () => {
     const edge = Number(styles.match(/--layout-edge: (\d+)px;/)![1]);
     const gap = Number(styles.match(/--space-1: (\d+)px;/)![1]);
     // Narrow: the full width less the panel's --space-1 padding, no gaps. Phone: inside the page edges (the panel has
-    // no inline padding on phones), with --space-1 gaps.
-    const column = width <= Number(breakpoint![1]) ? (width - 2 * gap) / 7 : (width - edge * 2 - gap * 6) / 7;
+    // no inline padding on phones), with 2px gaps between the rounded cells.
+    const column = width <= Number(breakpoint![1]) ? (width - 2 * gap) / 7 : (width - edge * 2 - 2 * 6) / 7;
     expect(column).toBeGreaterThanOrEqual(44);
   });
 
@@ -770,9 +770,6 @@ describe("utility circles and search field (swipe-rework-log.md, ticket 4; spec 
     expect(app).toContain('className="utility-circle utility-circle-dark profile-editor-icon-button"');
     for (const tag of tags) expect(tag).toMatch(/className="utility-circle(?: utility-circle-dark)?(?: [\w-]+)*"/);
     expect(app).not.toMatch(/["\s]icon-button\b/);
-    // The notifications toggle keeps its visible state word, so it is the capsule form of the same primitive.
-    const notifications = app.slice(app.indexOf('className="utility-circle utility-circle-dark utility-capsule batch-head-notifications"'));
-    expect(notifications.slice(0, notifications.indexOf("</button>"))).toContain('<span>Notifications {batch.notificationsMuted ? "muted" : "on"}</span>');
   });
 
   it("paints white circles with ink, dark circles with white glyphs, and pressed or current circles lime with ink", () => {
@@ -1334,7 +1331,7 @@ describe("small cards (swipe-rework-log.md, ticket 10; spec §1.7 event card, §
   /** Every className literal in App.tsx that makes an element a small card, as its list of classes. */
   const cards = () => [...app.matchAll(/["`]([^"`]*\bsmall-card\b(?!-)[^"`]*)["`]/g)].map(([, literal]) => literal.split(/\s+/).map((name) => name.replace(/\$\{.*$/, "")));
   /** Selectors outside the component that address a small card instance. */
-  const instances = [".upcoming-item", ".overdue-item", ".upcoming-strip button"];
+  const instances = [".upcoming-strip button"];
   const addresses = (selector: string) => instances.some((instance) => selector === instance || selector.startsWith(`${instance}:`) || selector.startsWith(`${instance}.`));
   const roleOf = (selector: string) => rules().find((entry) => entry.selectors.includes(selector) && new Map(entry.declarations).has("font-size"))
     ?.declarations.find(([property]) => property === "font-size")?.[1].match(/^var\(--type-([\w-]+)\)$/)?.[1];
@@ -1391,25 +1388,21 @@ describe("small cards (swipe-rework-log.md, ticket 10; spec §1.7 event card, §
         for (const [property] of entry.declarations) expect(property, `${selector} { ${property} } belongs to .small-card`).not.toMatch(owned);
       }
     }
-    // The upcoming item lays its date, text and tag out in a row and sets nothing else of the card.
-    expect(rule(".upcoming-item").trim()).toBe("display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); width: 100%; text-align: left;");
-    for (const list of [".upcoming-list", ".upcoming-strip"]) expect(rule(list), list).toContain("gap: var(--small-card-spacing)");
+    expect(rule(".upcoming-strip")).toContain("gap: var(--small-card-spacing)");
     // Retired: the per-kind flat fills, the dot, the yellow overdue fill, the black readings, the lime today tile.
     // Variant B journal rows are one-line list rows, not small cards; their kind colour sits on the .bd-kind-* circle.
     expect(styles).not.toMatch(/\.timeline-(?:note|check|status|dot)\b|\.overdue-item \{|\.detail-readings (?:dt|dd|time)\b|\.upcoming-strip button\.today|\.calendar-status/);
     expect(app).not.toMatch(/timeline-dot|calendar-status/);
   });
 
-  it("makes the upcoming items, calendar days and empty notes small cards with a lime tag, a Light value and a time chip", () => {
+  it("makes the upcoming strip and empty notes small cards with a lime tag, a Light value and a time chip", () => {
     const literals = cards();
     for (const classes of literals) expect(classes, classes.join(" ")).toContain("bowed");
     const joined = literals.map((classes) => classes.join(" "));
     for (const expected of [
-      "small-card bowed", "upcoming-item small-card bowed small-card-blue", "upcoming-item small-card bowed",
-      "upcoming-item overdue-item small-card bowed", "small-card bowed small-card-current",
+      "small-card bowed", "small-card bowed small-card-current",
     ]) expect(joined).toContain(expected);
     expect(app).toContain('if (entry.kind === "temperature") return `${displayTemperature(entry.value, units)} °${units === "imperial" ? "F" : "C"}`;');
-    expect(app).toContain('<span className="small-card-tag">{isFinish ? "Finish" : "Check"}</span>');
     // Type roles: the tag is a label, the value the Light figure, the time chip meta.
     expect(roleOf(".small-card-tag")).toBe("label");
     expect(roleOf(".small-card-value")).toBe("figure");
@@ -1440,45 +1433,27 @@ describe("calendar and upcoming strip (swipe-rework-log.md, ticket 11; spec §3 
   const roleOf = (selector: string) => rules().find((entry) => entry.selectors.includes(selector) && new Map(entry.declarations).has("font-size"))
     ?.declarations.find(([property]) => property === "font-size")?.[1].match(/^var\(--type-([\w-]+)\)$/)?.[1];
 
-  it("sizes day circles from tokens: the bottom-row circle at most, the stack-ring colour for today", () => {
-    for (const declaration of ["--calendar-day: var(--nav-circle);", "--calendar-ring: var(--bowed-stroke);", "--calendar-marker: 10px;", "--strip-day: 160px;"]) {
-      expect(rule(":root")).toContain(declaration);
-    }
-    const day = rule(".calendar-day");
-    for (const declaration of [
-      "width: min(100%, var(--calendar-day))", "aspect-ratio: 1", "border: var(--calendar-ring) solid transparent", "border-radius: 50%", "padding: 0", "position: relative",
-    ]) expect(day).toContain(declaration);
-    expect(rule(".calendar-day.has-events").trim()).toBe("background: var(--colour-emblem);");
-    expect(rule(".calendar-day.today").trim()).toBe("border-color: var(--colour-rail);");
-    expect(rule(".calendar-day.selected").trim()).toBe("background: var(--colour-surface-inverse);");
-    // An event day's button covers the whole circle, ring included, so its target is the circle (>= 44 on every width).
-    const button = rule(".calendar-day-button");
-    for (const declaration of ["position: absolute", "inset: calc(-1 * var(--calendar-ring))", "max-width: none", "min-height: 0", "border: 0", "border-radius: 50%", "padding: 0"]) {
-      expect(button).toContain(declaration);
-    }
-    expect(rule(".calendar-day-button:hover:not(:disabled)").trim()).toBe("background: var(--colour-action);");
-    // Retired: the tall lilac capsules, the black-bordered today cell and the lime-bordered selected day.
-    const calendarRules = rules().filter((entry) => entry.selectors.some((selector) => /\.calendar-day/.test(selector)));
-    for (const entry of calendarRules) {
-      for (const [property, value] of entry.declarations) {
-        expect(`${property}: ${value}`, entry.selector).not.toMatch(/88px|--colour-action-alt|--radius-control|--colour-border/);
-      }
-    }
+  it("fills photo days while keeping dates readable and the entire day clickable", () => {
+    const calendar = read("./components/ui/cue-cell-to-card-calendar-expansion.css");
+    expect(rule(".cue-calendar-visual img, .cue-calendar-photo img", calendar)).toContain("object-fit: contain");
+    expect(rule(".has-photo .cue-calendar-visual img", calendar)).toContain("object-fit: cover");
+    expect(rule(".has-photo .cue-calendar-visual", calendar)).toContain("inset: 2px");
+    expect(rule(".has-photo .cue-calendar-number", calendar)).toContain("background: rgb(0 0 0 / 80%)");
+    expect(rule(".cue-calendar-visual", calendar)).toContain("overflow: hidden");
+    expect(rule(".cue-calendar-day .cue-calendar-trigger", calendar)).toContain("inset: -2px");
+    expect(rule(".cue-calendar-day .cue-calendar-trigger", calendar)).toContain("border-radius: inherit");
+    expect(rule(".cue-calendar-week, .cue-calendar-weekdays", calendar)).toContain("repeat(7, minmax(0, 1fr))");
   });
 
-  it("reads the day number in the label role, ink on the emblem fill and white on the selected black", () => {
-    expect(roleOf(".calendar-day")).toBe("label");
-    expect(roleOf(".calendar-day-button")).toBeUndefined();
+  it("uses the dark Cue surface instead of the white bowed calendar panel", () => {
     const membership = inkMembership();
-    expect(membership.get(".calendar-panel")).toBe("fill");
-    expect(membership.get(".calendar-day.selected")).toBe("ground");
-    expect(contrast(hex("--ink-fill"), hex("--colour-emblem"))).toBeGreaterThanOrEqual(7);
-    expect(contrast(hex("--ink-ground"), hex("--colour-surface-inverse"))).toBeGreaterThanOrEqual(7);
-    // The markers and the legend share one size and one pair of fills.
-    expect(rule(".calendar-markers i, .calendar-legend i")).toContain("width: var(--calendar-marker)");
-    expect(rule(".calendar-markers .event-check, .legend-check i").trim()).toBe("background: var(--colour-surface);");
-    expect(rule(".calendar-markers .event-finish, .legend-ready i").trim()).toBe("background: var(--colour-action);");
-    expect(styles).not.toMatch(/(?:^|\n)\.event-(?:check|finish) \{/);
+    expect(membership.get(".calendar-panel")).toBe("ground");
+    expect(app).toContain('className="calendar-panel"');
+    expect(rule(".calendar-panel")).toContain("color-scheme: only dark");
+    expect(rule(".calendar-panel")).toContain("max-width: 840px");
+    const calendar = read("./components/ui/cue-cell-to-card-calendar-expansion.css");
+    expect(calendar).toMatch(/\.cue-calendar-day \{[^}]*aspect-ratio: 1;/);
+    expect(rule(".cue-calendar, .cue-calendar-card", calendar)).toContain("color-scheme: only dark");
   });
 
   it("puts Today, the month arrows and the top-bar date chip on the utility primitive", () => {
@@ -1524,9 +1499,6 @@ describe("final 1:1 audit (ticket 15)", () => {
       if (entry.selector === ":root") continue;
       for (const [property, value] of entry.declarations) expect(value, `${entry.selector} { ${property}: ${value} }`).not.toMatch(/(?<![\d.])44px/);
     }
-    const mark = rule(".calendar-overdue-mark");
-    for (const declaration of ["width: var(--target-min)", "height: var(--target-min)"]) expect(mark).toContain(declaration);
-    expect(rule(".upcoming-date")).toContain("min-width: var(--target-min)");
   });
 
   it("draws the status filter as the bottom row's segment: white circles at gap 6, the chosen one lime with its word", () => {
@@ -1811,7 +1783,7 @@ describe("last small boxes on board primitives, one-line sidebar label, selected
   });
 
   it("makes the timeline trash and storage recovery bowed boxes with their colour as --fill", () => {
-    expect(app).toContain('<div className="timeline-trash bowed" hidden={!managementOpen}>');
+    expect(app).toContain('<div className="timeline-trash bowed">');
     expect(app.match(/className="settings-recovery bowed"/g)).toHaveLength(3);
     expect(app).not.toMatch(/className="settings-recovery"/);
     for (const declaration of ["--fill: var(--colour-surface-inverse)", "--stroke: currentColor", "--stroke-w: var(--stroke-width)"]) expect(rule(".timeline-trash")).toContain(declaration);
