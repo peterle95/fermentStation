@@ -343,8 +343,8 @@ describe("bowed outline primitive (docs/design/swipe-component-spec.md §2)", ()
     "design-batch-card", "design-summary", "profile-card", "profile-editor-section",
     "profile-editor-head", "settings-card", "summary-row", "small-card",
     // Ticket 12: the former rounded rectangles.
-    "app-loading", "empty-state", "ios-install-guide", "design-tip", "design-input-summary",
-    "profile-overview-intro", "start-batch-basics", "profile-editor-card",
+    "empty-state", "ios-install-guide", "design-tip", "design-input-summary", "next-action", "wb-panel",
+    "batch-tools-danger", "profile-overview-intro", "start-batch-basics", "profile-editor-card",
     // Ticket 13: the inline observation logger's card (bowed only while inline).
     "activity-logger-card",
     // Variant B batch details (prototypes/batch_details): the due check, the pH card and the two mini readings.

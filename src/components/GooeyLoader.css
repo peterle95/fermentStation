@@ -1,0 +1,65 @@
+/* GooeyLoader: the upstream Tailwind utilities and embedded <style>, ported to plain CSS. */
+.gooey-loader-root {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.gooey-loader-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.gooey-loader {
+  width: 12em;
+  height: 3em;
+  position: relative;
+  overflow: hidden;
+  border-bottom: 8px solid var(--gooey-border-color);
+  filter: var(--gooey-filter);
+}
+
+.gooey-loader::before,
+.gooey-loader::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+}
+
+.gooey-loader::before {
+  width: 22em;
+  height: 18em;
+  background-color: var(--gooey-primary-color);
+  left: -2em;
+  bottom: -18em;
+  animation: gooey-loader-wee1 2s linear infinite;
+}
+
+.gooey-loader::after {
+  width: 16em;
+  height: 12em;
+  background-color: var(--gooey-secondary-color);
+  left: -4em;
+  bottom: -12em;
+  animation: gooey-loader-wee2 2s linear infinite 0.75s;
+}
+
+@keyframes gooey-loader-wee1 {
+  0% { transform: translateX(-10em) rotate(0deg); }
+  100% { transform: translateX(7em) rotate(180deg); }
+}
+
+@keyframes gooey-loader-wee2 {
+  0% { transform: translateX(-8em) rotate(0deg); }
+  100% { transform: translateX(8em) rotate(180deg); }
+}
+
+/* FermentStation: with reduced motion the waves hold still mid-cycle instead of rolling. */
+@media (prefers-reduced-motion: reduce) {
+  .gooey-loader::before,
+  .gooey-loader::after { animation-play-state: paused; animation-delay: -1s; }
+}
