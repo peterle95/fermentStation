@@ -59,7 +59,14 @@ Surfaces (`-s`):
 | `batch-menu` | Batch menu dropdown open over the batch detail (2026-12-02; no baseline) | its card, then "Batch menu" |
 | `upcoming-strip` | Checks view scrolled to the Upcoming · next 7 days strip (added in ticket 11; no baseline capture, the pre-rework baseline predates it) | navigate to Checks |
 | `checks` | Checks view | navigation (desktop: open the StaggeredMenu, choose the item; below 1024: rail or phone row) |
-| `calendar` | Calendar | navigation (as `checks`) |
+| `calendar` | Wide responsive grid with rounded square cells, batch photos/dots and the stacked batch carousel below; no intro, legend or agenda lists | navigation (as `checks`) |
+| `calendar-picker` | Calendar batch chooser, with each batch's colored dot | Calendar, tap a multi-batch day |
+| `calendar-summary` | Black expansion card with profile photograph, scheduled events, dates and the shared swipe pill | Calendar, tap a multi-batch day, choose a batch |
+| `calendar-photo` | Single-batch preview, opened, closed and reopened with full motion | Calendar, tap a photo day, close, reopen |
+| `calendar-swipe` | Full batch detail opened by the preview's swipe pill | Calendar, choose a batch, swipe for more |
+| `calendar-carousel` | Stacked real-batch cards ordered by finish date, with photo, status and expected date; no arrows or counter | Calendar, scroll below the grid |
+| `calendar-carousel-drag` | Full-motion drag changes the centred card without opening it | Calendar, scroll to the stack, drag a card |
+| `calendar-carousel-open` | Batch detail opened directly from a carousel card | Calendar, tap the centred card |
 | `profiles` | Fermentation profiles | navigation (as `checks`) |
 | `profile-editor` | Profile editor for Kimchi | tap "Edit Kimchi" |
 | `batch-creation` | Start a batch dialog | tap "Start a batch" |

@@ -85,6 +85,8 @@ import GlassSurface from "./components/GlassSurface";
 import { DeleteButton } from "./components/DeleteButton";
 import { BatchMenu } from "./components/BatchMenu";
 import RubberSegment from "./components/RubberSegment";
+import CellToCardCalendar from "./components/ui/cue-cell-to-card-calendar-expansion";
+import CarouselStacked from "./components/ui/carousel-07";
 import stationLogoUrl from "./assets/station-logo.svg";
 import stationLogoSvg from "./assets/station-logo.svg?raw";
 import {
@@ -950,13 +952,7 @@ export function App() {
               />
             </section>
           <section className="calendar-screen" aria-label="Fermentation calendar" hidden={shell.destination !== "calendar"}>
-              <div className="screen-head">
-                <div>
-                  <p className="eyebrow">Your batch schedule</p>
-                  <h1 tabIndex={-1}>Calendar</h1>
-                  <p className="screen-intro">Check dates and finish dates. Choose a scheduled day to open its batch.</p>
-                </div>
-              </div>
+              <h1 className="sr-only" tabIndex={-1}>Calendar</h1>
               <CalendarView batches={batchState.batches} onOpen={(id) => openBatch(id, "calendar")} />
           </section>
           {shell.destination === "settings" ? (
@@ -1357,10 +1353,11 @@ function BatchPicker({ date, events, onClose, onOpen }: BatchPickerProps) {
 
 function CalendarView({ batches, onOpen }: { batches: Batch[]; onOpen(id: string): void }) {
   const [viewDate, setViewDate] = useState(() => new Date(`${localDate()}T12:00:00`));
-  const [openDate, setOpenDate] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [focusDate, setFocusDate] = useState(localDate);
   const events = calendarEvents(batches);
+  const completionOrder = [...batches].sort((a, b) =>
+    (a.finishDate ?? "9999-12-31").localeCompare(b.finishDate ?? "9999-12-31")
+    || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const today = localDate();
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
@@ -1375,8 +1372,6 @@ function CalendarView({ batches, onOpen }: { batches: Batch[]; onOpen(id: string
       return { date, events: events.filter((event) => event.date === date) };
     }),
   ];
-  const upcoming = events.filter(({ date }) => date >= today).slice(0, 5);
-  const overdue = events.filter(({ date, kind }) => kind === "check" && date < today).slice(0, 5);
 
   function shiftMonth(offset: number) {
     const date = new Date(year, month + offset, 1);
@@ -1386,7 +1381,7 @@ function CalendarView({ batches, onOpen }: { batches: Batch[]; onOpen(id: string
 
   return (
     <div className="calendar-layout">
-      <div className="calendar-panel bowed">
+      <div className="calendar-panel">
         <div className="calendar-head">
           <h2 aria-live="polite" aria-atomic="true">{monthLabel}</h2>
           <div className="calendar-nav">
@@ -1395,105 +1390,32 @@ function CalendarView({ batches, onOpen }: { batches: Batch[]; onOpen(id: string
             <button aria-label="Next month" className="utility-circle utility-circle-dark" onClick={() => shiftMonth(1)} type="button"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg></button>
           </div>
         </div>
-        <div className="calendar-grid" role="grid" aria-label={monthLabel} onKeyDown={(event) => {
-          const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-date]");
-          if (!cell) return;
-          const day = Number(cell.dataset.date!.slice(-2));
-          const weekday = (leadingDays + day - 1) % 7;
-          const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -weekday, End: 6 - weekday }[event.key];
-          if (offset === undefined) return;
-          event.preventDefault();
-          const nextDay = Math.max(1, Math.min(daysInMonth, day + offset));
-          const nextDate = `${year}-${String(month + 1).padStart(2, "0")}-${String(nextDay).padStart(2, "0")}`;
-          setFocusDate(nextDate);
-          const nextCell = event.currentTarget.querySelector<HTMLElement>(`[data-date="${nextDate}"]`);
-          (nextCell?.querySelector("button") ?? nextCell)?.focus({ preventScroll: true });
-        }}>
-          <div className="calendar-weekdays" role="row">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <span role="columnheader" key={day}>{day}</span>)}
-          </div>
-          {Array.from({ length: Math.ceil(cells.length / 7) }, (_, week) => <div className="calendar-week" role="row" key={week}>{cells.slice(week * 7, week * 7 + 7).map((cell, index) => {
-            if (!cell.date) return <div aria-label="Outside this month" className="calendar-day other" role="gridcell" key={`leading-${index}`} />;
-            const dateValue = cell.date;
-            const batchIds = [...new Set(cell.events.map(({ batchId }) => batchId))];
-            const canChooseBatch = batchIds.length > 1;
-            const contents = <>
-              <span className="calendar-day-number">{Number(cell.date.slice(-2))}</span>
-              {cell.events.length > 0 && <span aria-hidden="true" className="calendar-markers">{(["check", "finish"] as const).filter((kind) => cell.events.some((event) => event.kind === kind)).map((kind) => <i className={`event-${kind}`} key={kind} />)}</span>}
-              {cell.events.length > 0 && <span className="sr-only" id={`calendar-events-${dateValue}`}>{cell.events.map((event) => `${event.batchName}: ${event.label}`).join(". ")}</span>}
-            </>;
-            return (
-              <div
-                aria-label={cell.events.length ? undefined : cell.date}
-                aria-current={dateValue === today ? "date" : undefined}
-                aria-selected={dateValue === selectedDate}
-                className={`calendar-day${dateValue === today ? " today" : ""}${cell.events.length ? " has-events" : ""}${dateValue === selectedDate ? " selected" : ""}`}
-                data-date={dateValue}
-                key={dateValue}
-                onFocus={() => setFocusDate(dateValue)}
-                role="gridcell"
-                tabIndex={cell.events.length || focusDate !== dateValue ? -1 : 0}
-              >
-                {cell.events.length ? (
-                  <button
-                    aria-controls={canChooseBatch ? `upcoming-batch-picker-${dateValue}` : undefined}
-                    aria-current={dateValue === today ? "date" : undefined}
-                    aria-describedby={`calendar-events-${dateValue}`}
-                    aria-expanded={canChooseBatch ? openDate === dateValue : undefined}
-                    aria-haspopup={canChooseBatch ? "dialog" : undefined}
-                    aria-label={canChooseBatch ? `Choose a batch for ${dateValue}` : `Open ${cell.events[0].batchName} for ${dateValue}`}
-                    className="calendar-day-button"
-                    onClick={() => { setSelectedDate(dateValue); if (canChooseBatch) setOpenDate(dateValue); else onOpen(batchIds[0]); }}
-                    tabIndex={focusDate === dateValue ? 0 : -1}
-                    type="button"
-                  >
-                    {contents}
-                  </button>
-                ) : contents}
-              </div>
-            );
-          })}</div>)}
-        </div>
-        <div className="calendar-legend">
-          <span className="legend-check"><i />Check date</span>
-          <span className="legend-ready"><i />Finish date</span>
-        </div>
-        <p className="calendar-helper">Checks pause when a batch is ready or in the fridge. Finish dates stay visible.</p>
+        <CellToCardCalendar cells={cells} batches={batches} today={today} monthLabel={monthLabel}
+          focusDate={focusDate} onFocusDate={setFocusDate} onOpen={onOpen}
+          renderPhoto={(batch) => {
+            const visual = profileVisual(batch.profileSnapshot);
+            return visual.photo
+              ? <BatchImage key={visual.photo} source={`${import.meta.env.BASE_URL}new-design/${visual.photo}.webp`} description={`${batch.profileSnapshot.name} photograph`} userPhoto={false} />
+              : <DesignIcon name="jar" />;
+          }}
+          renderAction={(batch, open) => <SwipePill label={`Open ${batch.name}`} hint="Swipe" action="for more" onOpen={open} />}
+        />
       </div>
-      <div className="calendar-lists">
-        <div>
-          <div className="calendar-section-label"><h2>Upcoming dates</h2><span className="design-badge">Next {upcoming.length}</span></div>
-          <div className="upcoming-list">
-            {upcoming.length === 0 ? <p className="calendar-empty small-card bowed">No finish dates or checks scheduled.</p> : upcoming.map((event) => {
-            const date = new Date(`${event.date}T12:00:00`);
-            const isFinish = event.kind === "finish";
-            return (
-              <button aria-label={`Open ${event.batchName}: ${event.label}`} className={isFinish ? "upcoming-item small-card bowed small-card-blue" : "upcoming-item small-card bowed"} key={`${event.batchId}-${event.kind}-${event.date}-${event.label}`} onClick={() => onOpen(event.batchId)} type="button">
-                <time className="upcoming-date" dateTime={event.date}><b>{date.getDate()}</b><span>{new Intl.DateTimeFormat("en-US", { month: "short" }).format(date)}</span></time>
-                <div className="upcoming-body"><b>{event.batchName}</b><p>{isFinish ? "Finish date" : event.label}</p></div>
-                <span className="small-card-tag">{isFinish ? "Finish" : "Check"}</span>
-              </button>
-            );
-            })}
-          </div>
-        </div>
-        <div>
-          <div className="calendar-section-label"><h2>Overdue</h2><span className="design-badge">{overdue.length} shown</span></div>
-          <div className="upcoming-list">
-            {overdue.length === 0 ? <p className="calendar-empty small-card bowed">No overdue checks.</p> : overdue.map((event) => {
-              const date = new Date(`${event.date}T12:00:00`);
-              return (
-                <button aria-label={`Open ${event.batchName}: ${event.label}`} className="upcoming-item overdue-item small-card bowed" key={`${event.batchId}-${event.kind}-${event.date}-${event.label}`} onClick={() => onOpen(event.batchId)} type="button">
-                  <time className="upcoming-date" dateTime={event.date}><b>{date.getDate()}</b><span>{new Intl.DateTimeFormat("en-US", { month: "short" }).format(date)}</span></time>
-                  <div className="upcoming-body"><b>{event.batchName}</b><p>{event.label} · overdue</p></div>
-                  <span aria-hidden="true" className="calendar-overdue-mark">!</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-      {openDate && <BatchPicker date={openDate} events={events.filter((event) => event.date === openDate)} onClose={() => setOpenDate(null)} onOpen={onOpen} />}
+      {completionOrder.length > 0 && <CarouselStacked key={JSON.stringify(completionOrder.map(({ id }) => id))}
+        onOpen={onOpen} slides={completionOrder.map((batch) => {
+          const visual = profileVisual(batch.profileSnapshot);
+          const photo = batch.timeline.filter((entry) => entry.kind === "photo").at(-1);
+          const source = photo?.dataUrl ?? (visual.photo ? `${import.meta.env.BASE_URL}new-design/${visual.photo}.webp` : null);
+          return {
+            id: batch.id,
+            title: batch.name,
+            description: batch.finishDate ? `Expected ${shortDate(batch.finishDate)}` : "No finish date",
+            badge: statusLabel(batch.status),
+            image: source
+              ? <BatchImage key={source} source={source} description={photo ? `Batch photograph: ${photo.caption || photo.name}` : `${batch.profileSnapshot.name} photograph`} userPhoto={!!photo} />
+              : <DesignIcon name="jar" />,
+          };
+        })} />}
     </div>
   );
 }

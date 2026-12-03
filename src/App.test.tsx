@@ -582,6 +582,7 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next month" }));
     const month = screen.getByRole("grid").getAttribute("aria-label");
     fireEvent.click(screen.getByRole("button", { name: `Open Return jar for ${batch.finishDate}` }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Open Return jar" }));
     fireEvent.click(screen.getByRole("button", { name: "Back to Calendar" }));
     expect(screen.getByRole("grid").getAttribute("aria-label")).toBe(month);
     fireEvent.click(screen.getByRole("button", { name: "Checks" }));
@@ -609,6 +610,7 @@ describe("batch workflow", () => {
       const trigger = screen.getByRole("button", { name: `Choose a batch for ${finishDate}` });
       trigger.focus();
       fireEvent.click(trigger);
+      if (calendar) fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Preview First" }));
       const choice = within(screen.getByRole("dialog")).getByRole("button", { name: "Open First" });
       choice.focus();
       fireEvent.click(choice);
@@ -1385,10 +1387,10 @@ describe("batch workflow", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
     const calendar = within(screen.getByRole("region", { name: "Fermentation calendar" }));
-    expect(calendar.getByText("Check date")).toBeTruthy();
-    expect(calendar.getByText("Finish date", { selector: ".calendar-legend span" })).toBeTruthy();
+    expect(calendar.queryByText("Photo · one batch")).toBeNull();
+    expect(calendar.queryByText("Dots · multiple batches")).toBeNull();
     expect(calendar.queryByText("To fridge", { exact: true })).toBeNull();
-    expect(calendar.getByRole("heading", { name: "Upcoming dates" })).toBeTruthy();
+    expect(calendar.queryByRole("heading", { name: "Upcoming dates" })).toBeNull();
     const grid = screen.getByRole("grid");
     const month = grid.getAttribute("aria-label");
     const trigger = calendar.getByRole("button", { name: `Choose a batch for ${today}` });
@@ -1406,7 +1408,7 @@ describe("batch workflow", () => {
     const picker = screen.getByRole("dialog", { name: `Choose a batch for ${today}` }) as HTMLDialogElement;
     expect(picker.open).toBe(true);
     expect(document.activeElement).toBe(within(picker).getByRole("button", { name: "Close" }));
-    expect(within(picker).getByRole("button", { name: "Open Care jar" }).textContent).toContain("Batch-local taste");
+    expect(within(picker).getByRole("button", { name: "Preview Care jar" }).textContent).toContain("Batch-local taste");
     fireEvent(picker, new Event("cancel", { cancelable: true }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(trigger);
@@ -1415,6 +1417,7 @@ describe("batch workflow", () => {
     main.scrollTop = 240;
     const restoreFocus = vi.spyOn(trigger, "focus");
     nativeClose.mockClear();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Preview Care jar" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Open Care jar" }));
     // jsdom has no modal inertness: also verify the close-before-focus ordering.
     expect(nativeClose.mock.invocationCallOrder[0]).toBeLessThan(restoreFocus.mock.invocationCallOrder[0]);
@@ -1433,7 +1436,122 @@ describe("batch workflow", () => {
     expect(trigger.tabIndex).toBe(0);
   });
 
-  it("explains empty check and calendar schedules without offering nonexistent actions", () => {
+  it("shows one profile photo per batch, dots for crowded days, and previews before the shared swipe opens a batch", () => {
+    pinTodayMidMonth();
+    vi.setSystemTime(new Date(2026, 7, 8, 12)); // August needs six rows; the 31st must remain reachable.
+    const today = localDateForTest();
+    const tomorrow = addDaysForTest(today, 1);
+    const profile = { ...createProfileState().profiles.find(({ name }) => name === "Kimchi")!, checks: [{ name: "Taste", intervalDays: 1 }, { name: "Inspect", intervalDays: 1 }] };
+    const single = { ...createBatch(profile, { id: "single", name: "Solo kimchi", startDate: today, today }), finishDate: "2026-08-31" };
+    const crowded = Array.from({ length: 6 }, (_, index) => ({ ...createBatch(profile, { id: `crowd-${index}`, name: `Jar ${index + 1}`, startDate: addDaysForTest(today, -1), today }), finishDate: "2026-09-30" }));
+    localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([single, ...crowded])));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    const grid = screen.getByRole("grid");
+    expect(within(grid).getAllByRole("row")).toHaveLength(7); // weekday header + six weeks
+    expect(within(grid).getByRole("button", { name: "Open Solo kimchi for 2026-08-31" })).toBeTruthy();
+    const solo = within(grid).getByRole("button", { name: `Open Solo kimchi for ${tomorrow}` });
+    expect(solo.querySelectorAll("img")).toHaveLength(1); // two checks are still one batch
+    expect(solo.querySelector("img")?.getAttribute("src")).toContain("/new-design/kimchi.webp");
+    expect(solo.querySelector(".cue-calendar-dots")).toBeNull();
+    fireEvent.click(solo);
+    let dialog = screen.getByRole("dialog", { name: "Solo kimchi" });
+    // A close event queued by StrictMode cleanup must not dismiss an already reopened native dialog.
+    fireEvent(dialog, new Event("close"));
+    expect(screen.getByRole("dialog", { name: "Solo kimchi" })).toBe(dialog);
+    expect(within(dialog).getByText("Check: Taste")).toBeTruthy();
+    expect(within(dialog).getByText("Check: Inspect")).toBeTruthy();
+    expect(within(dialog).getByText("31 Aug 2026")).toBeTruthy();
+    const swipe = within(dialog).getByRole("button", { name: "Open Solo kimchi" });
+    expect(swipe.classList.contains("design-batch-swipe")).toBe(true);
+    fireEvent.pointerDown(swipe, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(swipe, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.click(swipe, { detail: 1 }); // tapping the pill never navigates
+    expect(screen.getByRole("dialog", { name: "Solo kimchi" })).toBe(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(document.activeElement).toBe(solo);
+
+    const many = within(grid).getByRole("button", { name: `Choose a batch for ${today}` });
+    expect(many.querySelector("img")).toBeNull();
+    expect(many.querySelectorAll(".cue-calendar-dots i")).toHaveLength(4);
+    expect(within(many).getByText("+2")).toBeTruthy();
+    fireEvent.click(many);
+    dialog = screen.getByRole("dialog");
+    expect(within(dialog).getAllByRole("button", { name: /^Preview Jar/ })).toHaveLength(6);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Preview Jar 6" }));
+    expect(screen.getByRole("dialog", { name: "Jar 6" })).toBe(dialog);
+    expect(within(dialog).getByText("Check: Taste")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "← All 6 batches" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Preview Jar 2" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open Jar 2" })); // keyboard / assistive activation
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(within(screen.getByRole("complementary", { name: "Selected batch" })).getByRole("heading", { name: "Jar 2" })).toBeTruthy();
+  });
+
+  it("orders the calendar carousel by finish date, opens a card and returns focus to it", async () => {
+    pinTodayMidMonth();
+    const today = localDateForTest();
+    const profile = { ...createProfileState().profiles.find(({ name }) => name === "Kimchi")!, checks: [] };
+    const batch = (id: string, name: string, finishDate?: string) => ({
+      ...createBatch(profile, { id, name, startDate: today, today }), finishDate,
+    });
+    const first = batch("first", "First jar", addDaysForTest(today, 1));
+    first.timeline.push({ id: "photo", date: today, kind: "photo", name: "jar.png", mimeType: "image/png", dataUrl: "data:image/png;base64,cGhvdG8=", caption: "My own jar" });
+    const later = batch("later", "Later jar", addDaysForTest(today, 7));
+    const undated = batch("undated", "Undated jar");
+    const tie = batch("tie", "Another jar", later.finishDate);
+    const trash = batch("deleted", "Deleted jar", today);
+    localStorage.setItem("fermentstation.batches", JSON.stringify({ ...createBatchState([undated, later, first, tie]), trash: [{ ...trash, deletedAt: Date.now() }] }));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    const carouselElement = screen.getByRole("region", { name: "Batches by finish date" });
+    const carousel = within(carouselElement);
+    expect([...carouselElement.querySelectorAll("[data-batch-id]")].map((slide) => slide.getAttribute("data-batch-id")))
+      .toEqual(["first", "tie", "later", "undated"]);
+    const firstCard = carousel.getByRole("button", { name: "Open First jar" });
+    expect(firstCard.querySelector("img")?.getAttribute("data-source")).toBe("user");
+    expect(firstCard.querySelector("img")?.getAttribute("src")).toBe(first.timeline[0].kind === "photo" ? first.timeline[0].dataUrl : "");
+    fireEvent.keyDown(firstCard, { key: "ArrowRight" });
+    const tieCard = carousel.getByRole("button", { name: "Open Another jar" });
+    expect(tieCard.querySelector("img")?.getAttribute("src")).toContain("/new-design/kimchi.webp");
+    tieCard.focus();
+    fireEvent.keyDown(tieCard, { key: "End" });
+    const undatedCard = carousel.getByRole("button", { name: "Open Undated jar" });
+    await waitFor(() => expect(document.activeElement).toBe(undatedCard));
+    expect(undatedCard.textContent).toContain("No finish date");
+    fireEvent.keyDown(undatedCard, { key: "ArrowRight" });
+    await waitFor(() => expect(document.activeElement).toBe(firstCard));
+    const main = document.getElementById("main-content")!;
+    main.scrollTop = 320;
+    fireEvent.click(firstCard);
+    expect(within(screen.getByRole("complementary", { name: "Selected batch" })).getByRole("heading", { name: "First jar" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Calendar" }));
+    await act(async () => { await new Promise(requestAnimationFrame); });
+    expect(document.activeElement).toBe(firstCard);
+    expect(main.scrollTop).toBe(320);
+  });
+
+  it.each([1, 2])("keeps a %i-batch calendar carousel usable", (count) => {
+    const today = localDateForTest();
+    const profile = { ...createProfileState().profiles[0], checks: [] };
+    const batches = Array.from({ length: count }, (_, index) =>
+      createBatch(profile, { id: `carousel-${index}`, name: `Carousel jar ${index + 1}`, startDate: today, today }));
+    localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState(batches)));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    const carousel = within(screen.getByRole("region", { name: "Batches by finish date" }));
+    expect(carousel.getByRole("button", { name: "Open Carousel jar 1" })).toBeTruthy();
+    expect(carousel.queryByRole("button", { name: "Next batch" })).toBeNull();
+    expect(carousel.queryByRole("button", { name: "Previous batch" })).toBeNull();
+    if (count > 1) {
+      fireEvent.keyDown(carousel.getByRole("button", { name: "Open Carousel jar 1" }), { key: "ArrowRight" });
+      expect(carousel.getByRole("button", { name: "Open Carousel jar 2" })).toBeTruthy();
+      fireEvent.keyDown(carousel.getByRole("button", { name: "Open Carousel jar 2" }), { key: "ArrowRight" });
+      expect(carousel.getByRole("button", { name: "Open Carousel jar 1" })).toBeTruthy();
+    }
+  });
+
+  it("explains empty checks and keeps an empty calendar clean without nonexistent actions", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Checks" }));
     const checks = within(screen.getByRole("region", { name: "Batch checks" }));
@@ -1441,8 +1559,9 @@ describe("batch workflow", () => {
     expect(checks.queryByRole("heading", { name: "Paused checks" })).toBeNull();
     expect(checks.queryByRole("button", { name: /^Complete / })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
-    expect(screen.getByText("No finish dates or checks scheduled.")).toBeTruthy();
-    expect(screen.getByText("No overdue checks.")).toBeTruthy();
+    expect(screen.queryByText("No finish dates or checks scheduled.")).toBeNull();
+    expect(screen.queryByText("No overdue checks.")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Batches by finish date" })).toBeNull();
     expect(within(screen.getByRole("grid")).queryByRole("button")).toBeNull();
     expect(screen.getByRole("grid").querySelectorAll('[tabindex="0"]')).toHaveLength(1);
   });
@@ -2097,14 +2216,17 @@ describe("batch workflow", () => {
 
     fireEvent.click(topbar.getByRole("button", { name: "Open calendar" }));
     const calendar = within(screen.getByRole("region", { name: "Fermentation calendar" }));
-    expect(calendar.getByText("Finish date", { selector: ".calendar-legend span" })).toBeTruthy();
-    expect(calendar.getByText("Taste")).toBeTruthy();
-    expect(calendar.getByRole("button", { name: "Open Kombucha F1: Taste" }).querySelector("time")?.getAttribute("datetime")).toBe(expectedNextDate);
-    fireEvent.click(calendar.getByRole("button", { name: `Open Kombucha F1 for ${expectedNextDate}` }));
+    const scheduledDay = calendar.getByRole("button", { name: `Open Kombucha F1 for ${expectedNextDate}` });
+    expect(document.getElementById(scheduledDay.getAttribute("aria-describedby")!)?.textContent).toContain("Kombucha F1: Taste");
+    fireEvent.click(scheduledDay);
+    const preview = within(screen.getByRole("dialog"));
+    expect(preview.getByText("Check: Taste")).toBeTruthy();
+    expect(preview.getByText(new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${expectedNextDate}T12:00:00`))).getAttribute("datetime")).toBe(expectedNextDate);
+    fireEvent.click(preview.getByRole("button", { name: "Open Kombucha F1" }));
     expect(detail.getByRole("heading", { name: "Kombucha F1" })).toBeTruthy();
 
     fireEvent.click(topbar.getByRole("button", { name: "Open calendar" }));
-    fireEvent.click(within(screen.getByRole("region", { name: "Fermentation calendar" })).getByRole("button", { name: "Open Kombucha F1: Taste" }));
+    fireEvent.click(within(screen.getByRole("region", { name: "Batches by finish date" })).getByRole("button", { name: "Open Kombucha F1" }));
     expect(detail.getByRole("heading", { name: "Kombucha F1" })).toBeTruthy();
   });
 
@@ -2153,6 +2275,7 @@ describe("batch workflow", () => {
     fireEvent.click(within(screen.getByRole("region", { name: "Fermentation calendar" })).getByRole("button", { name: `Choose a batch for ${finishDate}` }));
     const calendarChooser = screen.getByRole("dialog", { name: `Choose a batch for ${finishDate}` });
     expect(calendarChooser.textContent).toContain("First jar");
+    fireEvent.click(within(calendarChooser).getByRole("button", { name: "Preview First jar" }));
     fireEvent.click(within(calendarChooser).getByRole("button", { name: "Open First jar" }));
     expect(detail.getByRole("heading", { name: "First jar" })).toBeTruthy();
   });

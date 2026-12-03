@@ -1,0 +1,5 @@
+.ui-badge { display: inline-flex; align-items: center; border: 1px solid transparent; border-radius: 999px; padding: 4px 10px; font-size: var(--type-meta); font-weight: var(--type-meta-weight); line-height: var(--type-meta-leading); letter-spacing: var(--type-meta-tracking); }
+.ui-badge-default { background: var(--colour-action); color: var(--ink-fill); }
+.ui-badge-secondary { background: var(--colour-surface); color: var(--ink-fill); }
+.ui-badge-destructive { background: var(--colour-action-alt); color: var(--ink-fill); }
+.ui-badge-outline { border-color: currentColor; }
