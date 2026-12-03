@@ -84,6 +84,7 @@ import PillNav from "./components/PillNav";
 import GlassSurface from "./components/GlassSurface";
 import { DeleteButton } from "./components/DeleteButton";
 import { BatchMenu } from "./components/BatchMenu";
+import { GooeyLoader } from "./components/GooeyLoader";
 import RubberSegment from "./components/RubberSegment";
 import stationLogoUrl from "./assets/station-logo.svg";
 import stationLogoSvg from "./assets/station-logo.svg?raw";
@@ -823,7 +824,7 @@ export function App() {
     saveProfiles(exists ? updateProfile(profileState, profile) : addProfile(profileState, profile));
   }
 
-  if (!webReady) return <p className="app-loading bowed" role="status">Loading saved data…</p>;
+  if (!webReady) return <GooeyLoader className="app-loading" aria-label="Loading saved data" borderColor="var(--colour-text-inverse)" />;
 
   return (
     <div className={`app-shell new-design${openBatchId && showPhoneDetail ? " has-open-batch" : ""}${editingProfileId && shell.destination === "profiles" ? " profile-editor-shell" : ""}`}>
