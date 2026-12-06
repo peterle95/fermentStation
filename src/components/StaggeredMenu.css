@@ -101,7 +101,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  will-change: transform;
+  transform: rotate(0deg);
+  transition: transform 0.35s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.sm-toggle[aria-expanded="true"] .sm-icon {
+  transform: rotate(225deg);
+  transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sm-panel-itemWrap {
@@ -112,14 +118,16 @@
 
 .sm-icon-line {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  inset: 0;
+  margin: auto;
   width: 100%;
   height: 2px;
   background: currentColor;
   border-radius: 2px;
-  transform: translate(-50%, -50%);
-  will-change: transform;
+}
+
+.sm-icon-line-v {
+  transform: rotate(90deg);
 }
 
 .sm-line {

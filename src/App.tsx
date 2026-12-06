@@ -414,7 +414,8 @@ function ProfileOverview({ profile, onStart }: { profile: FermentationProfile; o
 
 function ProfilePhoto({ profile }: { profile: FermentationProfile }) {
   const visual = profileVisual(profile);
-  return <div className="design-profile-visual">{visual.photo ? <BatchImage key={visual.photo} source={`${import.meta.env.BASE_URL}new-design/${visual.photo}.webp`} description={`${profile.name} photograph`} userPhoto={false} retryable /> : <DesignIcon name="jar" />}</div>;
+  const photo = profile.id === "starter-kombucha-f1" ? "kombucha-f1" : visual.photo;
+  return <div className="design-profile-visual">{photo ? <BatchImage key={photo} source={`${import.meta.env.BASE_URL}new-design/${photo}.webp`} description={`${profile.name} photograph`} userPhoto={false} retryable /> : <DesignIcon name="jar" />}</div>;
 }
 
 function ProfileGuidance({ profile }: { profile: FermentationProfile }) {

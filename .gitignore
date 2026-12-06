@@ -17,3 +17,6 @@ migration-backup/
 # Visual verification output from `npm run screenshots` (docs/design/visual-verification.md).
 # Bulk PNGs and machine-local reports; the scripts and docs that produce them are tracked.
 /screenshots/
+
+# Tasteskill design-gate output (screenshots, gate.json, rendered.html).
+/.taste-skill/
