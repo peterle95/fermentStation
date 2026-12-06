@@ -412,9 +412,12 @@ function ProfileOverview({ profile, onStart }: { profile: FermentationProfile; o
   </div>;
 }
 
+// Starter profiles that have their own photograph instead of the stand-in picked by name.
+const profilePhotos: Record<string, string> = { "starter-kombucha-f1": "kombucha-f1", "starter-vegetable-brine": "vegtable_brime" };
+
 function ProfilePhoto({ profile }: { profile: FermentationProfile }) {
   const visual = profileVisual(profile);
-  const photo = profile.id === "starter-kombucha-f1" ? "kombucha-f1" : visual.photo;
+  const photo = profilePhotos[profile.id] ?? visual.photo;
   return <div className="design-profile-visual">{photo ? <BatchImage key={photo} source={`${import.meta.env.BASE_URL}new-design/${photo}.webp`} description={`${profile.name} photograph`} userPhoto={false} retryable /> : <DesignIcon name="jar" />}</div>;
 }
 

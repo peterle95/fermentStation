@@ -8,6 +8,8 @@ Extracted unchanged from `prototypes/new_design/phone/index.html`. All photograp
 | kraut.webp | AI-generated image, user-supplied: `out/www.orbix.studio/images/sauerkraut-bowl.png` | User-supplied; no third-party license |
 | sourdough.webp | AI-generated image, user-supplied: `out/www.orbix.studio/images/sourdough-loaf.png` | User-supplied; no third-party license |
 | milk-kefir.webp | AI-generated image, user-supplied: `out/www.orbix.studio/images/milk-kefir-bottle.png` | User-supplied; no third-party license |
+| kombucha-f1.webp | User-supplied image (2026-12-06) | Not yet recorded |
+| vegtable_brime.webp | User-supplied image (2026-12-06) | Not yet recorded |
 | kombucha.webp | Romarin, [Kombucha jar](https://commons.wikimedia.org/wiki/File:Kombucha_jar.jpg) | Public domain. Kept for existing installs; `profileVisual` no longer uses it. |
 
 These four batch stand-ins replaced the earlier Wikimedia Commons photographs on 2026-11-17 (Shisma's *Kimchi in jar*, CC BY 4.0; PilotChicago's *Sourdough starter*, CC BY-SA 4.0; Bdubay's *Sauerkraut Jar*, CC BY-SA 3.0). Those versions are no longer distributed; their authors and licences are recorded here for history. `scripts/assets/make-batch-standins.py` trimmed and downscaled them to 700 px tall RGBA WebP: kimchi, sourdough and milk kefir arrived with their alpha channel already cut, and the sauerkraut was keyed against its white studio ground. Interface credits are available in the dashboard and Settings.
