@@ -1782,6 +1782,20 @@ describe("batch workflow", () => {
     expect(overview.getByText("Sugar: 70 g for each litre of water, e.g. 70 g for 1 l")).toBeTruthy();
   });
 
+  it("opens ingredient preparation from the recipe card and returns focus on close", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
+    const ingredient = screen.getByRole("button", { name: "Sugar: 70 g — preparation details" });
+    ingredient.focus();
+    fireEvent.click(ingredient);
+    const dialog = screen.getByRole("dialog", { name: "Sugar" });
+    expect(within(dialog).getByText("Dissolve it in your 1 l of hot water.")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close dialog" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(ingredient);
+    expect(profileManagementButton("Edit Kombucha F1")).toBeTruthy();
+  });
+
   it("shows profile photographs and offers a recoverable jar fallback without inventing profile facts", () => {
     const state = createProfileState();
     state.profiles = [state.profiles[0], { ...state.profiles[0], id: "custom", name: "House culture" }];
@@ -1789,8 +1803,9 @@ describe("batch workflow", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     const card = screen.getByRole("button", { name: "View Kombucha F1 guidance" }).closest("article")!;
-    expect(within(card).getByText("Duration not set")).toBeTruthy();
-    expect(within(card).getByText("Temperature not set")).toBeTruthy();
+    expect(within(card).queryByText("Duration not set")).toBeNull();
+    expect(within(card).queryByText("Temperature not set")).toBeNull();
+    expect(within(card).getByRole("button", { name: "Sugar: 70 g — preparation details" })).toBeTruthy();
     fireEvent.error(within(card).getByAltText("Kombucha F1 photograph"));
     expect(within(card).getByRole("img", { name: "Photograph unavailable" })).toBeTruthy();
     fireEvent.click(within(card).getByRole("button", { name: "Retry photograph" }));
@@ -1978,7 +1993,7 @@ describe("batch workflow", () => {
     expect(localStorage.getItem("fermentstation.profiles")).toBe(before);
   });
 
-  it("connects editable temperature and guidance to the profile card", () => {
+  it("keeps editable temperature and guidance reachable from the recipe card", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
@@ -1990,9 +2005,11 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
 
     const card = screen.getByRole("button", { name: "View Kombucha F1 guidance" }).closest("article");
-    expect(card?.textContent).toContain("Keep it warm and shaded.");
-    expect(card?.textContent).toContain("18–22°C");
     expect(card?.textContent).not.toContain("Sweet tea · SCOBY");
+    fireEvent.click(screen.getByRole("button", { name: "View Kombucha F1 guidance" }));
+    const guidance = within(screen.getByRole("dialog", { name: "Kombucha F1" }));
+    expect(guidance.getByText("Keep it warm and shaded.")).toBeTruthy();
+    expect(guidance.getByText("18–22 °C")).toBeTruthy();
   });
 
   it("starts new profile guidance empty and adds numbered steps", () => {

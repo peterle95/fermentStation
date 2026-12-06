@@ -80,6 +80,7 @@ import { isNativeTransferAvailable, pickNativeArchive, shareNativeFile } from ".
 import { requestReminderPermission, reconcileReminders } from "./platform/reminders";
 import { captureNativePhoto, isNativeCameraAvailable, listenForRestoredCameraPhoto, type CapturedPhoto } from "./platform/camera";
 import { StaggeredMenu } from "./components/StaggeredMenu";
+import { ProfileIngredientDetails, ProfileRecipeTiles } from "./components/ProfileRecipeTiles";
 import PillNav from "./components/PillNav";
 import GlassSurface from "./components/GlassSurface";
 import { DeleteButton } from "./components/DeleteButton";
@@ -279,6 +280,7 @@ function shortDate(date: string) {
 type StationDialogState =
   | { kind: "start"; profile?: FermentationProfile }
   | { kind: "profile"; profile: FermentationProfile }
+  | { kind: "ingredient"; profile: FermentationProfile; calculation: ProfileCalculation }
   | { kind: "dates"; batch: Batch }
   | { kind: "info" };
 
@@ -940,7 +942,7 @@ export function App() {
                 onObservationAdded={() => setAnnouncement({ message: "Observation added" })}
                 profilePane={shell.destination === "profiles" && <section className="profiles-screen" aria-label="Fermentation profiles">
                   {!editingProfileId && <div className="design-view-heading"><h1>Fermentation profiles</h1><p>The methods, inputs, and guidance behind your batches.</p></div>}
-                  <Profiles draft={profileDraft} profiles={profileState.profiles} onDelete={(id) => saveProfiles(deleteProfile(profileState, id))} onSave={handleProfile} onEditingChange={setEditingProfileId} onView={(profile) => showDialog({ kind: "profile", profile })} />
+                  <Profiles draft={profileDraft} profiles={profileState.profiles} onDelete={(id) => saveProfiles(deleteProfile(profileState, id))} onSave={handleProfile} onEditingChange={setEditingProfileId} onView={(profile) => showDialog({ kind: "profile", profile })} onIngredient={(profile, calculation) => showDialog({ kind: "ingredient", profile, calculation })} />
                 </section>}
                 onDialog={showDialog}
                 batchListVersion={batchListVersion}
@@ -996,7 +998,7 @@ export function App() {
           ) : null}
         </main>
       </div>
-      {dialog && <StationDialog mode={dialog.kind} title={dialog.kind === "start" ? "Start a batch" : dialog.kind === "profile" ? dialog.profile.name : dialog.kind === "dates" ? "Batch dates" : "Your fermentation station"} returnFocus={dialogTrigger.current} onClose={closeDialog}>
+      {dialog && <StationDialog mode={dialog.kind} title={dialog.kind === "start" ? "Start a batch" : dialog.kind === "profile" ? dialog.profile.name : dialog.kind === "ingredient" ? dialog.calculation.name : dialog.kind === "dates" ? "Batch dates" : "Your fermentation station"} returnFocus={dialogTrigger.current} onClose={closeDialog}>
         {dialog.kind === "start" && <StartBatchForm profiles={profileState.profiles} initialProfile={dialog.profile} onProfiles={() => navigate("profiles")} onDirty={() => { startDraft.dirty.current = true; }} onCancel={closeDialog} onCreate={(batch) => {
           if (beforeBatchReplace.current?.() === false || !profileDraft.confirmDiscard()) return;
           profileDraft.dirty.current = false;
@@ -1011,6 +1013,7 @@ export function App() {
           requestAnimationFrame(() => document.querySelector<HTMLElement>(".design-detail")?.focus({ preventScroll: true }));
         }} />}
         {dialog.kind === "profile" && <ProfileOverview profile={dialog.profile} onStart={() => showDialog({ kind: "start", profile: dialog.profile })} />}
+        {dialog.kind === "ingredient" && <ProfileIngredientDetails profile={dialog.profile} calculation={dialog.calculation} />}
         {dialog.kind === "dates" && <div className="station-dialog-body"><dl><dt>Start date</dt><dd>{shortDate(dialog.batch.startDate)}</dd><dt>Finish date</dt><dd>{dialog.batch.finishDate ? shortDate(dialog.batch.finishDate) : "Not set"}</dd><dt>Batch status</dt><dd>{statusLabel(dialog.batch.status)}</dd></dl><p>A batch becomes ready on its finish date. Moving it to the fridge slows fermentation.</p></div>}
         {dialog.kind === "info" && <div className="station-dialog-body"><p>A local fermentation journal for tracking household fermentation batches.</p><h3>Try it out</h3><p>Filter and search batches, open batch details, complete a check, or add an observation. Start a batch from any fermentation profile.</p><h3>Your data</h3><p>Data is saved on this device. Manage backups, shared folders, and credits in <button className="station-text-action" onClick={() => navigate("settings")} type="button">Settings</button>.</p></div>}
       </StationDialog>}
@@ -2423,48 +2426,13 @@ interface ProfilesProps {
   onSave(profile: FermentationProfile): void;
   onEditingChange(id: string | null): void;
   onView(profile: FermentationProfile): void;
-}
-
-interface ProfilePresentation {
-  description: string;
-  params: [string, string][];
-  inputs: string;
-  calculations: string[];
+  onIngredient(profile: FermentationProfile, calculation: ProfileCalculation): void;
 }
 
 interface ProfileCheckRow {
   id: string;
   name: string;
   intervalDays: number;
-}
-
-function presentationFor(profile: FermentationProfile): ProfilePresentation {
-  const temperature = profile.temperatureMinC === undefined || profile.temperatureMaxC === undefined
-    ? "—"
-    : profile.temperatureMinC === profile.temperatureMaxC
-      ? `${profile.temperatureMinC}°C`
-      : `${profile.temperatureMinC}–${profile.temperatureMaxC}°C`;
-  const zones = profile.phZones.length > 0
-    ? profile.phZones.filter(({ label }) => label === "optimal").length > 0
-      ? profile.phZones.filter(({ label }) => label === "optimal")
-      : profile.phZones
-    : [];
-  const ph = zones.length > 0
-    ? `pH ${formatNumber(Math.min(...zones.map(({ min }) => min)))}–${formatNumber(Math.max(...zones.map(({ max }) => max)))}`
-    : "—";
-  const intervals = new Set(profile.checks.map(({ intervalDays }) => intervalDays));
-  const cadence = intervals.size === 0 ? "—" : intervals.size > 1 ? `${profile.checks.length} checks` : formatCheckInterval(profile.checks[0].intervalDays);
-  return {
-    description: profile.guidance[0] || "No guidance defined yet.",
-    params: [
-      [temperature, "temperature zone"],
-      [ph, "pH zone"],
-      [profile.expectedDurationDays ? `${profile.expectedDurationDays} d` : "—", "duration"],
-      [cadence, "check cadence"],
-    ],
-    inputs: profile.inputs.map(({ name }) => name).join(", ") || "None defined",
-    calculations: profile.calculations.map((calculation) => calculationSummary(profile, calculation)),
-  };
 }
 
 function formatNumber(value: number) {
@@ -2474,12 +2442,6 @@ function formatNumber(value: number) {
 function displayTemperature(celsius: number, units: ShellPreferences["units"]): string {
   const value = units === "imperial" ? celsius * 9 / 5 + 32 : celsius;
   return formatNumber(Number(value.toFixed(2)));
-}
-
-function formatCheckInterval(intervalDays: number) {
-  if (intervalDays === 1) return "daily";
-  if (intervalDays === 7) return "weekly";
-  return `every ${intervalDays} days`;
 }
 
 function RichProfileText({ value }: { value: string }) {
@@ -2497,7 +2459,7 @@ const profileSections: { value: ProfileSection; label: string; icon: "book" | "t
   { value: "about", label: "About", icon: "note" },
 ];
 
-function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }: ProfilesProps) {
+function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView, onIngredient }: ProfilesProps) {
   const [editing, setEditing] = useState<FermentationProfile | null>(null);
   const [section, setSection] = useState<ProfileSection>("guidance");
   const [errors, setErrors] = useState<string[]>([]);
@@ -2756,19 +2718,14 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView }
       {!editing && <div className="profile-toolbar"><p>{profiles.length} reusable {profiles.length === 1 ? "method" : "methods"}</p><button className="profile-add" ref={addProfileRef} onClick={() => edit({ id: createClientId(), name: "", guidance: [], inputs: [], calculations: [], checks: [], phZones: [] })} type="button"><DesignIcon name="plus" />Add profile</button></div>}
       {!editing && <div className="profile-list">
         {profiles.length === 0 && <section className="empty-state bowed"><DesignIcon name="jar" /><h2>No fermentation profiles yet</h2><p>Add a reusable method, then start a batch from its guidance.</p></section>}
-        {profiles.map((profile) => {
-          const presentation = presentationFor(profile);
-          return (
+        {profiles.map((profile) => (
             <article className="profile-card bowed" key={profile.id} style={{ "--profile-colour": profileVisual(profile).color } as CSSProperties}>
-              <button aria-label={`View ${profile.name} guidance`} className="profile-card-main" onClick={() => onView(profile)} type="button">
-                <span className="design-profile-copy"><h2>{profile.name}</h2><span className="profile-facts"><span className="glass">{profile.expectedDurationDays ? `${profile.expectedDurationDays} days` : "Duration not set"}</span><span className="glass">{profile.temperatureMinC === undefined ? "Temperature not set" : presentation.params[0][0]}</span></span><span className="profile-card-guidance"><RichProfileText value={presentation.description} /></span></span>
-                <span className="profile-card-link">View guidance <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m7 17 10-10M7 7h10v10" /></svg></span>
-              </button>
-              <ProfilePhoto profile={profile} />
+              <h2 className="profile-card-title">{profile.name}</h2>
+              <ProfileRecipeTiles profile={profile} photo={<ProfilePhoto profile={profile} />} onIngredient={(calculation) => onIngredient(profile, calculation)} onView={() => onView(profile)} />
+              <button aria-label={`View ${profile.name} guidance`} className="profile-card-guide" onClick={() => onView(profile)} type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m7 17 10-10M7 7h10v10" /></svg></button>
               <SwipePill label={`Edit ${profile.name}`} hint="Swipe" action="to edit" buttonRef={(button) => { editButtons.current[profile.id] = button; }} onOpen={() => edit(profile)} />
             </article>
-          );
-        })}
+        ))}
       </div>}
 
       {message && <div className="profile-editor-toast" role="status">{message}</div>}

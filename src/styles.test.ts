@@ -1509,13 +1509,6 @@ describe("final 1:1 audit (ticket 15)", () => {
     expect(app).toMatch(/aria-label="Filter batches by status"[\s\S]*?thumbColor="var\(--colour-action\)"[\s\S]*?activeTextColor="var\(--ink-fill\)"/);
   });
 
-  it("gives profile facts the batch card's glass chip", () => {
-    const chip = rule(".profile-facts > span");
-    expect(chip).toContain("min-height: var(--batch-chip-height)");
-    expect(app).toContain('<span className="profile-facts"><span className="glass">');
-    expect(chip).not.toContain("border:");
-  });
-
   it("shows sheet facts as lilac labels with values in the sheet's text ink", () => {
     expect(rule(".station-dialog-body dd")).toContain("color: var(--ink)");
   });
@@ -1609,7 +1602,7 @@ describe("glass primitive (ticket 17)", () => {
   const glassMarkup = [
     '<span className="design-photo-label glass">', '<span className={`status status-${batch.status} glass`}>',
     '<span className="summary-row-count glass">',
-    'className="glass" onClick={() => editEntry(entry)}', '<span className="profile-facts"><span className="glass">',
+    'className="glass" onClick={() => editEntry(entry)}',
   ];
 
   it("carries the measured glass values in :root tokens", () => {
