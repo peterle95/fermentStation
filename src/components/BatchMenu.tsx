@@ -18,9 +18,9 @@ export interface BatchMenuProps {
   batchName: string;
   muted: boolean;
   /** The second line of each drill-in row, e.g. "Finish 12 Dec". */
-  summaries: Record<BatchMenuView, string>;
-  /** The tool each row opens. The caller keeps their state, so leaving a tool keeps its drafts. */
-  views: Record<BatchMenuView, ReactNode>;
+  summaries: Partial<Record<BatchMenuView, string>>;
+  /** The tool each row opens; a view left out has no row. The caller keeps their state, so leaving a tool keeps its drafts. */
+  views: Partial<Record<BatchMenuView, ReactNode>>;
   /** The latest tool result ("Finish date saved."), announced inside the card. */
   feedback: string;
   onToggleNotifications: () => void;
@@ -105,7 +105,7 @@ export function BatchMenu({ batchName, muted, summaries, views, feedback, onTogg
               <span className="batch-menu-label">Notifications<small aria-hidden="true">{muted ? "Muted" : "On"}</small></span>
               <span aria-hidden="true" className="toggle-switch" />
             </button>
-            {(Object.keys(titles) as BatchMenuView[]).map((name) => (
+            {(Object.keys(titles) as BatchMenuView[]).filter((name) => views[name] !== undefined).map((name) => (
               <button className="batch-menu-row" data-view={name} key={name} onClick={() => show(name)} type="button">
                 <span className="batch-menu-label">{titles[name]}<small>{summaries[name]}</small></span>
                 <span aria-hidden="true" className="batch-menu-chevron">›</span>

@@ -40,7 +40,17 @@ export interface EditorDraft {
 }
 
 type ItemKind = "step" | "note" | "check" | "ingredient";
-type Condition = "temperature" | "ph" | "duration";
+export type Condition = "temperature" | "ph" | "duration";
+
+/**
+ * What a batch adds when the editor shows its own guidance (G3, user 2026-12-09): the latest reading beside each
+ * condition, the amounts its measured inputs work out, and the fields to enter those inputs.
+ */
+export interface BatchEditorContext {
+  readings: Partial<Record<Condition, { text: string; off?: boolean }>>;
+  amounts: Record<string, string | null>;
+  measurements: ReactNode;
+}
 type SheetState =
   | { kind: ItemKind; index: number; created: boolean }
   | { kind: "measure"; index: number }
@@ -161,9 +171,11 @@ interface SectionsProps {
   section: ProfileSection;
   draft: EditorDraft;
   onChange(next: EditorDraft): void;
+  /** Set when the draft is one batch's guidance rather than a profile. */
+  batch?: BatchEditorContext;
 }
 
-export function ProfileEditorSections({ section, draft, onChange }: SectionsProps) {
+export function ProfileEditorSections({ section, draft, onChange, batch }: SectionsProps) {
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [front, setFront] = useState(0);
   const [openNote, setOpenNote] = useState<number | null>(null);
@@ -295,11 +307,13 @@ export function ProfileEditorSections({ section, draft, onChange }: SectionsProp
         <div className="pe-stack">
           {cards.map((card, index) => {
             const position = (index - front + cards.length) % cards.length;
+            const reading = batch?.readings[card.which];
             return (
               <button
                 aria-hidden={position !== 0}
-                aria-label={`Edit ${card.label}: ${card.value ?? "not set"}`}
+                aria-label={`Edit ${card.label}: ${card.value ?? "not set"}${reading ? `. Latest ${reading.text}${reading.off ? ", off target" : ""}` : ""}`}
                 className="pe-card"
+                data-off={reading?.off || undefined}
                 data-position={position}
                 data-tone={card.tone}
                 key={card.which}
@@ -309,7 +323,8 @@ export function ProfileEditorSections({ section, draft, onChange }: SectionsProp
               >
                 <span aria-hidden="true" className="pe-card-icon">{card.emoji}</span>
                 <span className="pe-card-label">{card.label}</span>
-                <span className="pe-card-value">{card.value ?? "Not set"}</span>
+                <span className="pe-card-value">{batch && card.value ? <small>Target </small> : null}{card.value ?? "Not set"}</span>
+                {batch && <span className="pe-card-reading">{reading ? <>{reading.off && <i aria-hidden="true">!</i>}Latest <b>{reading.text}</b></> : "No reading yet"}</span>}
                 <span className="pe-card-hint">{card.value ? "Tap to change" : "Tap to add"}</span>
               </button>
             );
@@ -356,21 +371,23 @@ export function ProfileEditorSections({ section, draft, onChange }: SectionsProp
           </div>
           {draft.calculations.length === 0 && <p className="pe-empty">The jar is empty.</p>}
         </div>
-        {draft.calculations.length > 0 && <ul className="pe-legend">
+        {draft.calculations.length > 0 && <ul aria-live={batch ? "polite" : undefined} className="pe-legend">
           {draft.calculations.map((calculation, index) => {
             const input = draft.inputs.find(({ name }) => name === calculation.input);
             return (
               <li key={index}>
-                <button aria-label={`Edit ${calculation.name || "ingredient"}`} className="pe-lg" onClick={() => open({ kind: "ingredient", index, created: false })} type="button">
+                <button aria-label={`Edit ${calculation.name || "ingredient"}${batch ? `: ${batch.amounts[calculation.name] ?? "not worked out yet"}` : ""}`} className="pe-lg" onClick={() => open({ kind: "ingredient", index, created: false })} type="button">
                   <i aria-hidden="true" style={{ "--layer": layerColours[index % layerColours.length] } as CSSProperties}>{calculation.emoji ?? "🥄"}</i>
                   <span><b>{calculation.name || "Untitled"}</b><small>{formatAmount(calculation.amount)} {calculation.unit} / {calculation.per === 1 ? "" : `${formatAmount(calculation.per)} `}{input?.unit ?? "?"}</small></span>
+                  {batch && <strong className="pe-batch-amount">{batch.amounts[calculation.name] ?? "—"}</strong>}
                 </button>
               </li>
             );
           })}
         </ul>}
         <button className="pe-add" onClick={() => add("ingredient")} type="button"><span aria-hidden="true">＋</span> Add ingredient</button>
-        {usedInputs.length > 0 && <div className="pe-measures">
+        {batch && batch.measurements}
+        {!batch && usedInputs.length > 0 && <div className="pe-measures">
           {usedInputs.map((input) => {
             const index = draft.inputs.indexOf(input);
             return (
@@ -404,7 +421,7 @@ export function ProfileEditorSections({ section, draft, onChange }: SectionsProp
           })}
         </ul>}
         <button className="pe-add" onClick={() => add("note")} type="button"><span aria-hidden="true">＋</span> Add note</button>
-        <p className="pe-footnote"><span aria-hidden="true">🔒</span> Saving never changes batches you already started.</p>
+        {!batch && <p className="pe-footnote"><span aria-hidden="true">🔒</span> Saving never changes batches you already started.</p>}
       </>
     );
   }
@@ -413,6 +430,7 @@ export function ProfileEditorSections({ section, draft, onChange }: SectionsProp
     <>
       <section className="profile-editor-section bowed pe-pane" data-section={section} key={section} ref={paneRef}>{pane}</section>
       {sheet && createPortal(<EditorSheet
+        forBatch={!!batch}
         draft={draft}
         sheet={sheet}
         onClose={close}
@@ -480,6 +498,7 @@ function NumberField({ label, value, min, step, onValue }: { label: string; valu
 }
 
 interface SheetProps {
+  forBatch: boolean;
   draft: EditorDraft;
   sheet: SheetState;
   onClose(): void;
@@ -557,7 +576,7 @@ function EditorSheet(props: SheetProps) {
             <NumberField label="Check interval" min={1} onValue={(intervalDays) => props.setCheck(sheet.index, { intervalDays })} step="1" value={check.intervalDays} />
           </div>
         </div>
-        <div className="pe-field pe-row pe-between"><span>{check.enabled ? `On, ${everyDays(check.intervalDays)}` : "Off for new batches"}</span><Switch checked={check.enabled} label="Check on" onToggle={() => props.setCheck(sheet.index, { enabled: !check.enabled })} /></div>
+        <div className="pe-field pe-row pe-between"><span>{check.enabled ? `On, ${everyDays(check.intervalDays)}` : props.forBatch ? "Off for this batch" : "Off for new batches"}</span><Switch checked={check.enabled} label="Check on" onToggle={() => props.setCheck(sheet.index, { enabled: !check.enabled })} /></div>
       </>
     );
   } else if (sheet.kind === "ingredient") {

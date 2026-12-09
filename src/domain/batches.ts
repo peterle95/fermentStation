@@ -1,7 +1,9 @@
 import {
   calculateProfileValue,
   cloneProfile,
+  profileSteps,
   type FermentationProfile,
+  type ProfileCheck,
 } from "./profiles";
 
 export const batchStatuses = ["active", "ready", "to-fridge"] as const;
@@ -50,7 +52,14 @@ export interface Batch {
   finishDate?: string;
   checks: BatchCheck[];
   checksPausedAt?: string;
+  /** Set once the batch's guidance has been edited in the batch itself; a reset to the profile clears it. */
+  guidanceEdited?: boolean;
 }
+
+/** The parts of a profile a batch's Guidance tab can change. */
+export type BatchGuidance = Pick<FermentationProfile,
+  "steps" | "guidance" | "notes" | "inputs" | "calculations" | "checks" | "phZones" |
+  "temperatureMinC" | "temperatureMaxC" | "expectedDurationDays">;
 
 export interface TrashedBatch extends Batch {
   deletedAt: number;
@@ -310,6 +319,97 @@ export function calendarEvents(batches: Batch[]): CalendarEvent[] {
     })) : []),
   ]).sort((left, right) => left.date.localeCompare(right.date) ||
     left.batchName.localeCompare(right.batchName) || left.label.localeCompare(right.label));
+}
+
+/** Batches started before profiles had emoji steps keep their old read-only guidance. */
+export function hasEditableGuidance(batch: Batch): boolean {
+  return batch.profileSnapshot.steps !== undefined;
+}
+
+const sameName = (left: string, right: string) => left.trim().toLowerCase() === right.trim().toLowerCase();
+
+/** Each snapshot check with the batch check that schedules it, then the batch checks no snapshot check names. */
+function pairChecks(batch: Batch): Array<{ check: ProfileCheck; scheduled?: BatchCheck }> {
+  const used = new Set<string>();
+  const take = (found?: BatchCheck) => { if (found) used.add(found.id); return found; };
+  const byId = batch.profileSnapshot.checks.map((check) => take(batch.checks.find(({ id }) => id === check.id)));
+  const pairs = batch.profileSnapshot.checks.map((check, index) => ({
+    check,
+    scheduled: byId[index] ?? (check.enabled === false ? undefined : take(batch.checks.find((candidate) => !used.has(candidate.id) && sameName(candidate.name, check.name)))),
+  }));
+  return [...pairs, ...batch.checks.filter(({ id }) => !used.has(id)).map((scheduled) => ({
+    check: { id: scheduled.id, name: scheduled.name, intervalDays: scheduled.intervalDays, emoji: "🔔" },
+    scheduled,
+  }))];
+}
+
+/**
+ * The batch's guidance as a profile the editor can show. Its checks are the batch's schedule: a scheduled check is
+ * on and carries the schedule's id, name and interval; a snapshot check that is not scheduled is off.
+ */
+export function batchGuidanceProfile(batch: Batch): FermentationProfile {
+  return {
+    ...batch.profileSnapshot,
+    checks: pairChecks(batch).map(({ check, scheduled }) => ({
+      ...check,
+      id: scheduled?.id ?? check.id,
+      name: scheduled?.name ?? check.name,
+      intervalDays: scheduled?.intervalDays ?? check.intervalDays,
+      enabled: !!scheduled,
+    })),
+  };
+}
+
+/**
+ * Saves guidance edited for this batch only. The checks that are on become the batch's schedule: a check it already
+ * had keeps its history and is rescheduled from its last completion (or today) only when its interval changes; a new
+ * or switched-on check is first due one interval from today; a check switched off or removed is no longer scheduled.
+ * A changed duration moves the finish date, and the amounts are worked out again from the inputs that remain.
+ */
+export function updateBatchGuidance(batch: Batch, guidance: BatchGuidance, today: string, edited = true): Batch {
+  const linked = new Map(pairChecks(batch).flatMap(({ check, scheduled }) => scheduled && check.id ? [[check.id, scheduled] as const] : []));
+  const used = new Set<string>();
+  const checks: BatchCheck[] = [];
+  const snapshotChecks = guidance.checks.map((check) => {
+    if (check.enabled === false) return check;
+    const free = (found?: BatchCheck) => found && !used.has(found.id) ? found : undefined;
+    const previous = free(batch.checks.find(({ id }) => id === check.id)) ?? free(check.id ? linked.get(check.id) : undefined)
+      ?? batch.checks.find((candidate) => !used.has(candidate.id) && sameName(candidate.name, check.name));
+    const scheduled: BatchCheck = previous
+      ? {
+          ...previous,
+          name: check.name,
+          intervalDays: check.intervalDays,
+          nextDueDate: previous.intervalDays === check.intervalDays ? previous.nextDueDate : addCalendarDays(previous.lastCompletedDate ?? today, check.intervalDays),
+        }
+      : { id: check.id && !batch.checks.some(({ id }) => id === check.id) ? check.id : createStableId("batch-check"), name: check.name, intervalDays: check.intervalDays, nextDueDate: addCalendarDays(today, check.intervalDays) };
+    used.add(scheduled.id);
+    checks.push(scheduled);
+    return { ...check, id: scheduled.id };
+  });
+  const profileSnapshot: FermentationProfile = { ...batch.profileSnapshot, ...guidance, checks: snapshotChecks };
+  let next: Batch = recalculateBatch({
+    ...batch,
+    profileSnapshot,
+    checks,
+    guidanceEdited: edited,
+    inputValues: Object.fromEntries(profileSnapshot.inputs.map(({ name }) => [name, batch.inputValues[name]])),
+  });
+  if (guidance.expectedDurationDays && guidance.expectedDurationDays !== batch.profileSnapshot.expectedDurationDays) {
+    next = setFinishDate(next, addCalendarDays(batch.startDate, guidance.expectedDurationDays), today);
+  }
+  return next;
+}
+
+/** The guidance a profile gives a batch, copied so later profile edits cannot reach it. */
+export function profileGuidance(profile: FermentationProfile): BatchGuidance {
+  const { steps, guidance, notes, inputs, calculations, checks, phZones, temperatureMinC, temperatureMaxC, expectedDurationDays } = cloneProfile(profile);
+  return { steps: steps ?? profileSteps(profile), guidance, notes, inputs, calculations, checks, phZones, temperatureMinC, temperatureMaxC, expectedDurationDays };
+}
+
+/** Puts the profile's current guidance back on the batch, schedule included, and marks it as an unedited copy. */
+export function resetBatchGuidance(batch: Batch, profile: FermentationProfile, today: string): Batch {
+  return updateBatchGuidance(batch, profileGuidance(profile), today, false);
 }
 
 function recalculateBatch(batch: Batch): Batch {

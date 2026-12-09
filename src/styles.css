@@ -953,7 +953,7 @@ button.design-batch-swipe.glass:hover:not(:disabled) { --glass: var(--batch-swip
 .bd-seg button { flex: 1; min-width: 0; min-height: var(--target-min); padding: 0 var(--space-2); border: 0; }
 .bd-seg [aria-selected="true"] { background: var(--colour-background); }
 .bd-pane { display: grid; gap: var(--space-3); align-content: start; min-width: 0; }
-.bd-panes:not([data-tab="today"]) > [data-pane="today"], .bd-panes:not([data-tab="journal"]) > [data-pane="journal"], .bd-panes:not([data-tab="recipe"]) > [data-pane="recipe"] { display: none; }
+.bd-panes:not([data-tab="today"]) > [data-pane="today"], .bd-panes:not([data-tab="journal"]) > [data-pane="journal"], .bd-panes:not([data-tab="guidance"]) > [data-pane="guidance"] { display: none; }
 /* Today: the due check, the latest readings and the quick-log circles. */
 .bd-due { display: grid; gap: var(--space-1); padding: var(--space-6) var(--space-6) var(--space-4); --r: 36px; --fill: var(--colour-surface); }
 .bd-kick { display: flex; align-items: center; gap: var(--space-2); }
@@ -1347,7 +1347,7 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
 }
 
 /* Batch details on a tablet (600-1023 px): Today stays in view on the left and the tabs switch the right
-   column between Journal and Recipe, so the Today tab goes and Journal stands in for it. */
+   column between Guidance and Journal, so the Today tab goes and Journal stands in for it. */
 @media (min-width: 600px) and (max-width: 1023px) {
   .design-selected .design-detail { padding-inline: calc(var(--layout-edge) + var(--safe-left)) calc(var(--layout-edge) + var(--safe-right)); }
   .bd-panes { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; column-gap: var(--space-6); align-items: start; }
@@ -1355,7 +1355,7 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
   .bd-seg [data-tab="today"] { display: none; }
   .bd-panes[data-tab="today"] .bd-seg [data-tab="journal"] { background: var(--colour-background); --ink: var(--ink-fill); --ink-meta: var(--ink-fill); --ink-figure: var(--ink-fill); --ink-accent: var(--ink-fill); --ink-attention: var(--ink-fill); --ink-time: var(--ink-fill); color: var(--ink); }
   .bd-panes > .bd-pane[data-pane="today"] { display: grid; grid-column: 1; grid-row: 1 / 3; position: sticky; top: var(--safe-top); }
-  .bd-panes > .bd-pane:is([data-pane="journal"], [data-pane="recipe"]) { grid-column: 2; grid-row: 2; }
+  .bd-panes > .bd-pane:is([data-pane="journal"], [data-pane="guidance"]) { grid-column: 2; grid-row: 2; }
   .bd-panes[data-tab="today"] > .bd-pane[data-pane="journal"] { display: grid; }
 }
 
@@ -1681,3 +1681,19 @@ button.pe-link { min-height: var(--target-min); padding: 0 var(--space-1); text-
 .pe-sheet button.pe-done { --pe-bg: var(--colour-action); }
 .pe-sheet button:disabled { opacity: 0.35; }
 @media (max-width: 360px) { .pe-toggle .pe-pen { display: none; } }
+
+/* A batch's own guidance (G3): the profile editor's sections on the batch's copy, with where the copy came from,
+   the latest reading on each condition card and the amounts this batch's measurements work out. */
+.bg-origin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.bg-chip { display: inline-flex; align-items: center; min-height: 32px; padding: var(--space-1) var(--space-3); border-radius: var(--radius-control); background: var(--colour-sheet-control); font-size: var(--type-meta); font-weight: var(--type-meta-weight); line-height: var(--type-meta-leading); letter-spacing: var(--type-meta-tracking); }
+.bg-chip[data-edited] { background: var(--colour-action-alt); }
+button.bg-reset { min-height: var(--target-min); padding: 0 var(--space-1); text-decoration: underline; text-underline-offset: 0.2em; }
+.bg-tabs { margin-bottom: 0; }
+.batch-filter .filter-mark:has(.bg-badge) { position: relative; }
+.bg-badge { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border: 2px solid var(--colour-background); border-radius: 50%; background: var(--colour-figure); }
+.pe-card-value small { opacity: 0.7; font-size: var(--type-meta); font-weight: var(--type-meta-weight); line-height: var(--type-meta-leading); letter-spacing: var(--type-meta-tracking); }
+.pe-card-reading { display: flex; align-items: center; gap: var(--space-2); font-size: var(--type-label); font-weight: var(--type-label-weight); line-height: var(--type-label-leading); letter-spacing: var(--type-label-tracking); }
+.pe-card-reading i { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--colour-figure); font-style: normal; }
+button.pe-card[data-off] .pe-card-reading b { text-decoration: underline wavy var(--colour-figure); text-underline-offset: 0.2em; }
+.pe-batch-amount { flex: none; margin-left: auto; font-size: var(--type-label); font-weight: var(--type-label-weight); line-height: var(--type-label-leading); letter-spacing: var(--type-label-tracking); }
+.bg-measures { margin-top: var(--space-4); }

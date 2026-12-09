@@ -88,7 +88,8 @@ describe("Settings and data feedback", () => {
   });
 
   it.each(["check", "entry"])("protects an edited %s removed from a retained shared batch", async (kind) => {
-    const tracked = createBatch({ ...profile, checks: [{ name: "Taste", intervalDays: 2 }] }, { id: batch.id, startDate: today });
+    // A batch started before steps keeps the batch menu's check editor, whose unsaved name this protects.
+    const tracked = createBatch({ ...profile, steps: undefined, checks: [{ name: "Taste", intervalDays: 2 }] }, { id: batch.id, startDate: today });
     tracked.timeline.push({ id: "note", kind: "note", date: today, text: "Original note" });
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([tracked])));
     status = { state: "ready", location: "Kitchen/shared", message: "Ready", conflicts: [] };

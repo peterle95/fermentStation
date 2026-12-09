@@ -128,6 +128,25 @@ function openMenuView(name: "Batch dates" | "Recurring checks" | "Key measuremen
   return menu;
 }
 
+/** Shows one section of the selected batch's Guidance tab ("Guidance", "Conditions", "Checks", "Amounts") and returns the pane. */
+function showGuidanceSection(name: string) {
+  const pane = screen.getByRole("tabpanel", { name: "Guidance" });
+  fireEvent.click(within(within(pane).getByRole("radiogroup", { name: "Guidance sections" })).getByRole("radio", { name: new RegExp(`^${name}`) }));
+  return within(pane);
+}
+
+/** Changes a check's interval on the selected batch's Guidance tab, which saves it straight away. */
+function setGuidanceCheckInterval(check: string, days: number) {
+  fireEvent.click(showGuidanceSection("Checks").getByRole("button", { name: `Edit ${check}` }));
+  fireEvent.change(profileSheet().getByLabelText("Check interval"), { target: { value: String(days) } });
+  closeProfileSheet();
+}
+
+/** The selected batch's stored check with this name. */
+function storedCheck(name: string) {
+  return JSON.parse(localStorage.getItem("fermentstation.batches")!).batches.flatMap(({ checks }: { checks: { name: string }[] }) => checks).find((check: { name: string }) => check.name === name);
+}
+
 /** Logs a status change for the selected batch through the observation dialog's advanced form. */
 function logStatus(status: string) {
   const dialog = within(openAdvancedLogger());
@@ -359,19 +378,18 @@ describe("batch workflow", () => {
     expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0].timeline).toHaveLength(1);
   });
 
-  it("saves Recipe measurements as you type, so switching batches never asks to discard them", () => {
+  it("saves Guidance measurements as you type, so switching batches never asks to discard them", () => {
     const today = localDateForTest();
     const profile = { ...createProfileState().profiles[0], inputs: [{ name: "Tea", unit: "l" as const }], calculations: [] };
     const batches = ["First", "Second"].map((name) => createBatch(profile, { id: name, name, startDate: today }));
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState(batches)));
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Open First" }));
-    const recipe = within(screen.getByRole("region", { name: "Recipe" }));
-    fireEvent.change(recipe.getByLabelText("Tea (l)"), { target: { value: "3" } });
+    fireEvent.change(showGuidanceSection("Amounts").getByLabelText("Tea (l)"), { target: { value: "3" } });
     expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches.find(({ id }: { id: string }) => id === "First").inputValues.Tea).toBe(3);
     fireEvent.click(screen.getByRole("button", { name: "Open Second" }));
     expect(window.confirm).not.toHaveBeenCalled();
-    expect((within(screen.getByRole("region", { name: "Recipe" })).getByLabelText("Tea (l)") as HTMLInputElement).value).toBe("");
+    expect((showGuidanceSection("Amounts").getByLabelText("Tea (l)") as HTMLInputElement).value).toBe("");
   });
 
   it("advances the same basic logger without losing its note, reading or chosen date", () => {
@@ -679,7 +697,9 @@ describe("batch workflow", () => {
     fireEvent.click(menuToggle); // native keyboard activation dispatches click too
     const menu = within(detail.getByRole("group", { name: `${batch.name} menu` }));
     expect(detail.queryByLabelText("Finish date")).toBeNull();
-    const views = [["Batch dates", "Finish date"], ["Recurring checks", "Taste interval days"]] as const;
+    // The batch's Guidance tab runs its checks, so the menu has no check editor.
+    expect(menu.queryByRole("button", { name: /^Recurring checks/ })).toBeNull();
+    const views = [["Batch dates", "Finish date"]] as const;
     for (const [row, field] of views) {
       fireEvent.click(menu.getByRole("button", { name: new RegExp(`^${row}`) }));
       expect(menuToggle.getAttribute("aria-expanded")).toBe("true");
@@ -715,7 +735,7 @@ describe("batch workflow", () => {
     const group = within(detail.getByRole("group", { name: "Menu jar menu" }));
     expect(document.activeElement).toBe(group.getByRole("switch", { name: "Notifications for Menu jar" }));
     expect(group.getByRole("button", { name: /^Batch dates/ }).textContent).toContain("Finish 24 Dec");
-    expect(group.getByRole("button", { name: /^Recurring checks/ }).textContent).toContain(`${batch.checks.length} scheduled`);
+    expect(group.queryByRole("button", { name: /^Recurring checks/ })).toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(card.hidden).toBe(true);
     expect(document.activeElement).toBe(toggle);
@@ -1676,8 +1696,7 @@ describe("batch workflow", () => {
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Open House jar" }));
-    openMenuView("Recurring checks");
-    fireEvent.change(screen.getByLabelText("Taste interval days"), { target: { value: "3" } });
+    setGuidanceCheckInterval("Taste", 3);
     fireEvent.click(screen.getByRole("button", { name: "Checks" }));
     const checks = within(screen.getByRole("region", { name: "Batch checks" }));
     expect(checks.getByText(`House jar · Due ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(`${addDaysForTest(today, 3)}T12:00:00`))}`)).toBeTruthy();
@@ -2167,7 +2186,7 @@ describe("batch workflow", () => {
     expect(detail.getByText("Tasted pleasantly tart")).toBeTruthy();
   });
 
-  it("uses profile calculations, recalculates them live from the Recipe, and sets finish dates", () => {
+  it("uses profile calculations, recalculates them live from the Guidance, and sets finish dates", () => {
     render(<App />);
     const navigation = within(screen.getByRole("navigation", { name: "Primary navigation" }));
     const topbar = within(document.querySelector(".design-topbar")!);
@@ -2192,13 +2211,11 @@ describe("batch workflow", () => {
     fireEvent.change(startDialog.getByLabelText("Cabbage weight (kg)"), { target: { value: "1.25" } });
     expect(startDialog.getByText("25 g salt: mix it into your 1.25 kg of shredded cabbage (2% of the cabbage weight).")).toBeTruthy();
     fireEvent.click(newBatchSubmit());
-    const recipe = within(detail.getByRole("region", { name: "Recipe" }));
-    expect(recipe.getByRole("list", { name: "Amounts" }).textContent).toBe("25 gSalt");
-    expect(recipe.getByText("25 g salt: mix it into your 1.25 kg of shredded cabbage (2% of the cabbage weight).")).toBeTruthy();
+    const guidance = showGuidanceSection("Amounts");
+    expect(guidance.getByRole("button", { name: "Edit Salt: 25 g" })).toBeTruthy();
 
-    fireEvent.change(recipe.getByLabelText("Cabbage weight (kg)"), { target: { value: "2.5" } });
-    expect(recipe.getByRole("list", { name: "Amounts" }).textContent).toBe("50 gSalt");
-    expect(recipe.getByText("50 g salt: mix it into your 2.5 kg of shredded cabbage (2% of the cabbage weight).")).toBeTruthy();
+    fireEvent.change(guidance.getByLabelText("Cabbage weight (kg)"), { target: { value: "2.5" } });
+    expect(guidance.getByRole("button", { name: "Edit Salt: 50 g" })).toBeTruthy();
     expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0].calculationValues.Salt).toEqual({ suggested: 50 });
     expect(detail.queryByLabelText("Override Salt")).toBeNull();
 
@@ -2256,8 +2273,7 @@ describe("batch workflow", () => {
     });
     fireEvent.click(newBatchSubmit());
 
-    openMenuView("Recurring checks");
-    expect(screen.getByText(new RegExp(`Overdue ${addDaysForTest(startDate, 2)}`))).toBeTruthy();
+    expect(storedCheck("Taste").nextDueDate).toBe(addDaysForTest(startDate, 2));
     const detail = within(screen.getByRole("complementary", { name: "Selected batch" }));
     fireEvent.click(detail.getByRole("button", { name: /Back to batches/i }));
     fireEvent.click(navigation.getByRole("button", { name: "Checks" }));
@@ -2265,12 +2281,10 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Kombucha F1 for Taste" }));
     fireEvent.click(detail.getByRole("button", { name: "Complete check: Taste for this batch" }));
     expect(screen.getByText("Completed check: Taste")).toBeTruthy();
-    openMenuView("Recurring checks");
-    expect(screen.getByText(new RegExp(`Next ${addDaysForTest(today, 2)}`))).toBeTruthy();
+    expect(storedCheck("Taste").nextDueDate).toBe(addDaysForTest(today, 2));
 
-    fireEvent.change(screen.getByLabelText("Taste interval days"), { target: { value: "3" } });
-    const adjustedDateValue = addDaysForTest(today, 3);
-    expect(screen.getByText(new RegExp(`Next ${adjustedDateValue}|Overdue ${adjustedDateValue}`))).toBeTruthy();
+    setGuidanceCheckInterval("Taste", 3);
+    expect(storedCheck("Taste").nextDueDate).toBe(addDaysForTest(today, 3));
     const expectedNextDate = addDaysForTest(today, 3);
 
     fireEvent.click(topbar.getByRole("button", { name: "Open calendar" }));
@@ -2339,26 +2353,26 @@ describe("batch workflow", () => {
     expect(detail.getByRole("heading", { name: "First jar" })).toBeTruthy();
   });
 
-  it("validates Recipe measurements inline and saves only usable numbers", () => {
+  it("validates Guidance measurements inline and saves only usable numbers", () => {
     const profile = { ...createProfileState().profiles[0], inputs: [{ name: "Water", unit: "l" as const }], calculations: [{ name: "Sugar", unit: "g" as const, input: "Water", amount: 5, per: 1, instruction: "Dissolve it in your {input} of water.", reason: "5 g for each litre of water" }] };
     const batch = createBatch(profile, { id: "jar", startDate: localDateForTest(), inputValues: { Water: 2 } });
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: `Open ${batch.name}` }));
-    const recipe = within(screen.getByRole("region", { name: "Recipe" }));
-    const input = recipe.getByLabelText("Water (l)") as HTMLInputElement;
+    const guidance = showGuidanceSection("Amounts");
+    const input = guidance.getByLabelText("Water (l)") as HTMLInputElement;
     const stored = () => JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0];
     fireEvent.change(input, { target: { value: "-1" } });
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent).toBe("Enter a number of 0 or more.");
     expect(stored().inputValues.Water).toBe(2);
-    expect(recipe.getByText("10 g sugar: dissolve it in your 2 l of water (5 g for each litre of water).")).toBeTruthy();
+    expect(guidance.getByRole("button", { name: "Edit Sugar: 10 g" })).toBeTruthy();
     fireEvent.blur(input);
     expect(input.value).toBe("2");
     expect(input.hasAttribute("aria-invalid")).toBe(false);
     fireEvent.change(input, { target: { value: "3" } });
     expect(stored().inputValues.Water).toBe(3);
-    expect(recipe.getByText("15 g sugar: dissolve it in your 3 l of water (5 g for each litre of water).")).toBeTruthy();
+    expect(guidance.getByRole("button", { name: "Edit Sugar: 15 g" })).toBeTruthy();
     const unload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(false);
@@ -2372,26 +2386,32 @@ describe("batch workflow", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Start a batch" }));
     fireEvent.click(newBatchSubmit());
-    openMenuView("Recurring checks");
-    fireEvent.click(screen.getByRole("button", { name: "Add check" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Check name" }), { target: { value: "Burp" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add recurring check" }));
+    const guidance = showGuidanceSection("Checks");
+    expect(guidance.getByText("Copy of Kombucha F1 profile")).toBeTruthy();
+    fireEvent.click(guidance.getByRole("button", { name: "Add check" }));
+    fireEvent.change(profileSheet().getByLabelText("Check name"), { target: { value: "Burp" } });
+    expect(screen.getAllByText("Saved to this batch only").length).toBeGreaterThan(0);
+    expect(guidance.getByText("Edited for this batch")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Burp interval days"), { target: { value: "0" } });
-    const checks = within(screen.getByRole("article", { name: "Kombucha F1 checks" }));
-    expect(checks.getByRole("alert").textContent).toContain("positive whole number");
-    fireEvent.change(screen.getByLabelText("Burp interval days"), { target: { value: "2" } });
-    expect(checks.queryByRole("alert")).toBeNull();
+    fireEvent.change(profileSheet().getByLabelText("Check interval"), { target: { value: "0" } });
+    expect(guidance.getByRole("alert").textContent).toContain("positive whole number");
+    fireEvent.change(profileSheet().getByLabelText("Check interval"), { target: { value: "2" } });
+    expect(guidance.queryByRole("alert")).toBeNull();
+    closeProfileSheet();
+    const burp = storedCheck("Burp");
+    expect(burp).toMatchObject({ intervalDays: 2, nextDueDate: addDaysForTest(localDateForTest(), 2) });
 
-    const name = screen.getByDisplayValue("Burp");
-    fireEvent.change(name, { target: { value: "Gas release" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
-    expect(screen.getByDisplayValue("Gas release")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove Gas release" }));
-    expect(screen.getByText("No recurring checks yet.")).toBeTruthy();
+    fireEvent.click(guidance.getByRole("button", { name: "Edit Burp" }));
+    fireEvent.change(profileSheet().getByLabelText("Check name"), { target: { value: "Gas release" } });
+    closeProfileSheet();
+    expect(storedCheck("Gas release")).toMatchObject({ id: burp.id, intervalDays: 2 });
+    fireEvent.click(guidance.getByRole("button", { name: "Edit Gas release" }));
+    fireEvent.click(profileSheet().getByRole("button", { name: "Delete" }));
+    expect(guidance.getByText("No checks yet.")).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0].checks).toEqual([]);
   });
 
-  it("keeps unset inputs, snapshots and observations intact while the Recipe measurements change", () => {
+  it("keeps unset inputs, snapshots and observations intact while the Guidance measurements change", () => {
     const today = localDateForTest();
     const profile = { ...createProfileState().profiles[0], inputs: [{ name: "Flour", unit: "g" as const }], calculations: [{ name: "Water", unit: "g" as const, input: "Flour", amount: 0.5, per: 1, instruction: "Stir it into your {input} of flour.", reason: "Half the flour weight" }] };
     const batch = createBatch(profile, { id: "jar", startDate: today, inputValues: { Flour: 100 } });
@@ -2399,19 +2419,17 @@ describe("batch workflow", () => {
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: `Open ${batch.name}` }));
-    const recipe = within(screen.getByRole("region", { name: "Recipe" }));
-    const input = recipe.getByLabelText("Flour (g)") as HTMLInputElement;
+    const guidance = showGuidanceSection("Amounts");
+    const input = guidance.getByLabelText("Flour (g)") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "" } });
-    expect(recipe.getByText("Enter the flour to see how much water to use.")).toBeTruthy();
-    expect(recipe.getByRole("list", { name: "Amounts" }).textContent).toBe("—Water");
+    expect(guidance.getByRole("button", { name: "Edit Water: not worked out yet" })).toBeTruthy();
     let stored = JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0];
     expect(stored.inputValues).toEqual({});
     expect(stored.calculationValues.Water).toEqual({ suggested: null });
     expect(stored.profileSnapshot).toEqual(batch.profileSnapshot);
     expect(stored.timeline).toEqual(batch.timeline);
     fireEvent.change(input, { target: { value: "200" } });
-    expect(recipe.getByText("100 g water: stir it into your 200 g of flour (half the flour weight).")).toBeTruthy();
-    expect(recipe.queryByText("Enter the flour to see how much water to use.")).toBeNull();
+    expect(guidance.getByRole("button", { name: "Edit Water: 100 g" })).toBeTruthy();
     stored = JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0];
     expect(stored.calculationValues.Water).toEqual({ suggested: 100 });
     expect(stored.timeline).toEqual(batch.timeline);
@@ -2419,7 +2437,8 @@ describe("batch workflow", () => {
 
   it("explains paused controls, scopes check errors and keeps draft creation recoverable", () => {
     const today = localDateForTest();
-    const profile = { ...createProfileState().profiles[0], checks: [{ name: "Taste", intervalDays: 2 }, { name: "Burp", intervalDays: 3 }] };
+    // A batch started before steps keeps the batch menu's check editor.
+    const profile = { ...createProfileState().profiles[0], steps: undefined, checks: [{ name: "Taste", intervalDays: 2 }, { name: "Burp", intervalDays: 3 }] };
     const batch = createBatch(profile, { id: "jar", startDate: today });
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
     render(<App />);
@@ -2633,7 +2652,7 @@ describe("batch workflow", () => {
       expect(reader).toBeDefined();
 
       fireEvent.click(screen.getByRole("button", { name: "Complete check: Taste for this batch" }));
-      fireEvent.change(within(openMenuView("Recurring checks")).getByLabelText("Taste interval days"), { target: { value: "3" } });
+      setGuidanceCheckInterval("Taste", 3);
       const completed = JSON.parse(localStorage.getItem("fermentstation.batches")!).batches[0];
       expect(completed.checks[0]).toMatchObject({ lastCompletedDate: today, nextDueDate: addDaysForTest(today, 3), intervalDays: 3 });
       let draft: HTMLTextAreaElement | undefined;
