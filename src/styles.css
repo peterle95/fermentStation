@@ -1126,7 +1126,7 @@ kbd { border: 1px solid var(--colour-border); border-radius: var(--radius-contro
 .profile-workspace .design-dashboard { display: block; }
 .profiles-screen { background: transparent; padding: 0; }
 .profiles, .profile-list { display: grid; gap: var(--space-6); min-width: 0; }
-.profile-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.profile-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); }
 .profile-add { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
 .profile-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
 .profile-card { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(100px, 0.8fr); align-content: start; align-items: stretch; min-width: 0; min-height: 458px; gap: var(--space-3); padding: var(--card-padding) var(--card-padding) var(--profile-card-foot); --fill: var(--profile-colour); }

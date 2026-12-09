@@ -941,7 +941,7 @@ export function App() {
                 backLabel={detailOrigin === "calendar" ? "Calendar" : showChecks ? "Checks" : "batches"}
                 onObservationAdded={() => setAnnouncement({ message: "Observation added" })}
                 profilePane={shell.destination === "profiles" && <section className="profiles-screen" aria-label="Fermentation profiles">
-                  {!editingProfileId && <div className="design-view-heading"><h1>Fermentation profiles</h1><p>The methods, inputs, and guidance behind your batches.</p></div>}
+                  {!editingProfileId && <h1 className="sr-only">Fermentation profiles</h1>}
                   <Profiles draft={profileDraft} profiles={profileState.profiles} onDelete={(id) => saveProfiles(deleteProfile(profileState, id))} onSave={handleProfile} onEditingChange={setEditingProfileId} onView={(profile) => showDialog({ kind: "profile", profile })} onIngredient={(profile, calculation) => showDialog({ kind: "ingredient", profile, calculation })} />
                 </section>}
                 onDialog={showDialog}
@@ -2715,7 +2715,7 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView, 
         );
       })()}
 
-      {!editing && <div className="profile-toolbar"><p>{profiles.length} reusable {profiles.length === 1 ? "method" : "methods"}</p><button className="profile-add" ref={addProfileRef} onClick={() => edit({ id: createClientId(), name: "", guidance: [], inputs: [], calculations: [], checks: [], phZones: [] })} type="button"><DesignIcon name="plus" />Add profile</button></div>}
+      {!editing && <div className="profile-toolbar"><button className="profile-add" ref={addProfileRef} onClick={() => edit({ id: createClientId(), name: "", guidance: [], inputs: [], calculations: [], checks: [], phZones: [] })} type="button"><DesignIcon name="plus" />Add profile</button></div>}
       {!editing && <div className="profile-list">
         {profiles.length === 0 && <section className="empty-state bowed"><DesignIcon name="jar" /><h2>No fermentation profiles yet</h2><p>Add a reusable method, then start a batch from its guidance.</p></section>}
         {profiles.map((profile) => (
