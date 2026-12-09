@@ -62,14 +62,24 @@ describe("profile store", () => {
   it("loads a stored starter profile with the current amounts but keeps its edits", () => {
     const [kombucha, kimchi] = createProfileState().profiles.filter(({ id }) => id === "starter-kombucha-f1" || id === "starter-kimchi");
     const custom = { ...kimchi, id: "my-kimchi", inputs: [], calculations: [] };
+    // Saved before the editor rework: no emoji steps, and amounts were read-only.
+    const stored = { ...kombucha, steps: undefined, name: "House kombucha", expectedDurationDays: 7, inputs: [], calculations: [] };
     const store = createProfileStore({
-      getItem: () => JSON.stringify({ profiles: [{ ...kombucha, name: "House kombucha", expectedDurationDays: 7, inputs: [], calculations: [] }, custom] }),
+      getItem: () => JSON.stringify({ profiles: [stored, custom] }),
       setItem: () => undefined,
     });
 
     const [loaded, loadedCustom] = store.load()?.profiles ?? [];
     expect(loaded).toMatchObject({ name: "House kombucha", expectedDurationDays: 7, inputs: kombucha.inputs, calculations: kombucha.calculations });
     expect(loadedCustom).toMatchObject({ inputs: [], calculations: [] });
+  });
+
+  it("keeps amounts edited in the reworked editor on a starter profile", () => {
+    const kombucha = createProfileState().profiles.find(({ id }) => id === "starter-kombucha-f1")!;
+    const edited = { ...kombucha, calculations: [{ ...kombucha.calculations[0], amount: 60 }] };
+    const store = createProfileStore({ getItem: () => JSON.stringify({ profiles: [edited] }), setItem: () => undefined });
+
+    expect(store.load()?.profiles[0].calculations).toEqual(edited.calculations);
   });
 });
 
@@ -78,7 +88,7 @@ describe("profile store after an app update", () => {
 
   it("keeps profiles saved with the old formula amounts and drops only those amounts", () => {
     const custom = { ...createProfileState().profiles[0], id: "my-kraut", name: "My kraut", calculations: [{ name: "Salt", formula: "weight * 0.02", unit: "g" }] };
-    const starter = { ...createProfileState().profiles[0], calculations: [{ name: "Sugar", formula: "water * 70", unit: "g" }] };
+    const starter = { ...createProfileState().profiles[0], steps: undefined, calculations: [{ name: "Sugar", formula: "water * 70", unit: "g" }] };
 
     const loaded = load({ profiles: [custom, starter] });
 

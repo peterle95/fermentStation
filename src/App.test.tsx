@@ -71,6 +71,37 @@ function showProfileSection(name: string) {
   fireEvent.click(within(screen.getByRole("radiogroup", { name: "Profile sections" })).getByRole("radio", { name }));
 }
 
+function profileSectionShown(name: string) {
+  return within(screen.getByRole("radiogroup", { name: "Profile sections" })).getByRole("radio", { name }).getAttribute("aria-checked") === "true";
+}
+
+/** The editor's bottom sheet, portalled to the document body. */
+function profileSheet() {
+  return within(document.querySelector<HTMLElement>(".pe-sheet")!);
+}
+
+function closeProfileSheet() {
+  fireEvent.click(profileSheet().getByRole("button", { name: "Done" }));
+}
+
+/** Opens a condition card's sheet; only the front card of the stack is exposed, so the others are reached as hidden. */
+function openProfileCondition(label: "Temperature" | "pH" | "Duration") {
+  showProfileSection("Conditions");
+  const name = new RegExp(`^Edit ${label}:`);
+  // Only the front card of the stack is exposed; rotate it forward like a user would.
+  for (let turns = 0; !screen.queryByRole("button", { name }) && turns < 3; turns++) {
+    fireEvent.click(screen.getByRole("button", { name: "Next condition" }));
+  }
+  fireEvent.click(screen.getByRole("button", { name }));
+  return profileSheet();
+}
+
+function editProfileStep(index: number, title: string) {
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Edit step ${index}:`) }));
+  fireEvent.change(profileSheet().getByLabelText("Step name"), { target: { value: title } });
+  closeProfileSheet();
+}
+
 function newBatchSubmit() {
   return within(screen.getByRole("dialog", { name: "Start a batch" })).getByRole("button", { name: "Start a batch" });
 }
@@ -1187,7 +1218,7 @@ describe("batch workflow", () => {
   });
 
   it("reads Dates, Inputs and guidance from the selected batch snapshot even after profile deletion", () => {
-    const profile = { ...createProfileState().profiles[0], guidance: ["Snapshot guidance."], inputs: [{ name: "Tea", unit: "l" as const }], calculations: [], expectedDurationDays: 7 };
+    const profile = { ...createProfileState().profiles[0], steps: undefined, guidance: ["Snapshot guidance."], inputs: [{ name: "Tea", unit: "l" as const }], calculations: [], expectedDurationDays: 7 };
     const batch = createBatch(profile, { id: "jar", name: "Snapshot jar", startDate: localDateForTest(), inputValues: { Tea: 3 } });
     localStorage.setItem("fermentstation.profiles", JSON.stringify({ profiles: [] }));
     localStorage.setItem("fermentstation.batches", JSON.stringify(createBatchState([batch])));
@@ -1752,7 +1783,7 @@ describe("batch workflow", () => {
   it("keeps a batch's method, checks and observations after editing and deleting its source profile", () => {
     reduceMotion();
     const state = createProfileState();
-    state.profiles[0] = { ...state.profiles[0], checks: [{ name: "Taste", intervalDays: 2 }], guidance: ["Original method."], expectedDurationDays: 7 };
+    state.profiles[0] = { ...state.profiles[0], steps: undefined, checks: [{ name: "Taste", intervalDays: 2 }], guidance: ["Original method."], expectedDurationDays: 7 };
     const batch = createBatch(state.profiles[0], { id: "snapshot", name: "Snapshot jar", startDate: localDateForTest() });
     batch.timeline.push({ id: "note", kind: "note", date: localDateForTest(), text: "Original observation" });
     localStorage.setItem("fermentstation.profiles", JSON.stringify(state));
@@ -1760,8 +1791,11 @@ describe("batch workflow", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
-    fireEvent.change(screen.getByLabelText("Guidance step 1"), { target: { value: "Changed method." } });
-    fireEvent.change(screen.getByLabelText("Check interval 1"), { target: { value: "5" } });
+    editProfileStep(1, "Changed method.");
+    showProfileSection("Checks");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Taste" }));
+    fireEvent.change(profileSheet().getByLabelText("Check interval"), { target: { value: "5" } });
+    closeProfileSheet();
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
     vi.mocked(window.confirm).mockReturnValue(false);
@@ -1845,14 +1879,13 @@ describe("batch workflow", () => {
     expect(copy).toMatchObject({ inputs: kimchi.inputs, calculations: kimchi.calculations });
     fireEvent.click(profileManagementButton("Edit Kimchi copy"));
     showProfileSection("Amounts");
-    expect(screen.getByRole("heading", { name: "Amounts it works out" })).toBeTruthy();
-    expect(screen.getByText("Salt: 2% of the vegetable weight, e.g. 20 g for 1 kg")).toBeTruthy();
+    for (const { name } of kimchi.calculations) expect(screen.getByRole("button", { name: `Edit ${name}` })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(profileManagementButton("Add profile"));
-    expect(screen.queryByRole("radio", { name: "Amounts" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^(?:Duplicate|Delete) / })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Amounts it works out" })).toBeNull();
-    expect(screen.getByText(/Profiles you create do not work out amounts/)).toBeTruthy();
+    showProfileSection("Amounts");
+    expect(screen.getByText("The jar is empty.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add ingredient" })).toBeTruthy();
   });
 
   it("shows the profile cards and opens profile guidance", () => {
@@ -1866,7 +1899,7 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "View Kombucha F1 guidance" }));
 
     const dialog = screen.getByRole("dialog");
-    expect(dialog.textContent).toContain("Keep at room temperature and cover with a breathable cloth.");
+    expect(dialog.textContent).toContain("Brew sweet tea: Steep the tea in hot water, remove it and stir in the sugar until dissolved.");
     expect(within(dialog).getByRole("heading", { name: "Profile checks" })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close dialog" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -1880,7 +1913,10 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "House tea" } });
-    if (field === "optimal range") fireEvent.change(screen.getByLabelText("pH maximum"), { target: { value: "4.5" } });
+    if (field === "optimal range") {
+      fireEvent.change(openProfileCondition("pH").getByLabelText("pH maximum"), { target: { value: "4.5" } });
+      closeProfileSheet();
+    }
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     fireEvent.click(screen.getByRole("button", { name: "View House tea guidance" }));
     const overview = within(screen.getByRole("dialog", { name: "House tea" }));
@@ -1910,35 +1946,38 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
 
-    expect((screen.getByLabelText(/Expected duration/) as HTMLInputElement).value).toBe("");
-    expect(screen.getByText(/No recurring checks yet/)).toBeTruthy();
     showProfileSection("Checks");
+    for (const check of createProfileState().profiles[0].checks) {
+      fireEvent.click(screen.getByRole("button", { name: `Edit ${check.name}` }));
+      fireEvent.click(profileSheet().getByRole("button", { name: "Delete" }));
+    }
+    expect(screen.getByText("No checks yet.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add check" }));
-    const name = screen.getByLabelText("Check name 1");
-    expect(document.activeElement).toBe(name);
-    fireEvent.change(name, { target: { value: "Taste" } });
-    fireEvent.change(screen.getByLabelText("Check interval 1"), { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Remove Taste" }));
-    expect(screen.getByText(/No recurring checks yet/)).toBeTruthy();
+    fireEvent.change(profileSheet().getByLabelText("Check name"), { target: { value: "Taste" } });
+    fireEvent.change(profileSheet().getByLabelText("Check interval"), { target: { value: "2" } });
+    closeProfileSheet();
+    expect(screen.getByRole("switch", { name: "Taste on" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Taste" }));
+    expect((profileSheet().getByLabelText("Check interval") as HTMLInputElement).value).toBe("2");
+    fireEvent.click(profileSheet().getByRole("button", { name: "Delete" }));
+    expect(screen.getByText("No checks yet.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(JSON.parse(localStorage.getItem("fermentstation.profiles")!).profiles[0].checks).toEqual([]);
   });
 
-  it("links rejected profile temperature ranges to both adjacent fields without writes", () => {
+  it("keeps a profile temperature range ordered while its sliders move", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
-    const before = localStorage.getItem("fermentstation.profiles");
-    const min = screen.getByLabelText("Temperature minimum");
-    const max = screen.getByLabelText("Temperature maximum");
-    fireEvent.change(min, { target: { value: "25" } });
-    fireEvent.change(max, { target: { value: "20" } });
+    const sheet = openProfileCondition("Temperature");
+    fireEvent.change(sheet.getByLabelText("Temperature maximum"), { target: { value: "20" } });
+    fireEvent.change(sheet.getByLabelText("Temperature minimum"), { target: { value: "25" } });
+    expect((sheet.getByLabelText("Temperature maximum") as HTMLInputElement).value).toBe("25");
+    fireEvent.change(sheet.getByLabelText("Temperature maximum"), { target: { value: "22" } });
+    expect((sheet.getByLabelText("Temperature minimum") as HTMLInputElement).value).toBe("22");
+    closeProfileSheet();
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
-    for (const field of [min, max]) {
-      expect(field.getAttribute("aria-invalid")).toBe("true");
-      const message = document.getElementById(field.getAttribute("aria-describedby")!);
-      expect(message?.textContent).toContain("minimum no greater than the maximum");
-      expect(field.closest("label")!.contains(message)).toBe(true);
-    }
-    expect(localStorage.getItem("fermentstation.profiles")).toBe(before);
+    expect(JSON.parse(localStorage.getItem("fermentstation.profiles")!).profiles[0]).toMatchObject({ temperatureMinC: 22, temperatureMaxC: 22 });
   });
 
   it("links native Start validation to its field without changing validation or writes", () => {
@@ -1955,41 +1994,34 @@ describe("batch workflow", () => {
     expect(localStorage.getItem("fermentstation.batches")).toBe(before);
   });
 
-  it.each(["name", "duration", "checks", "interval", "ph", "ph-incomplete"])("links profile %s errors to affected fields without writes", (kind) => {
+  it("links a missing profile name to its field without writes", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
     const before = localStorage.getItem("fermentstation.profiles");
-    let fields: HTMLElement[];
-    if (kind === "name" || kind === "duration") {
-      fields = [screen.getByLabelText(kind === "name" ? "Name" : "Expected duration")];
-      fireEvent.change(fields[0], { target: { value: kind === "name" ? "   " : "0" } });
-    } else if (kind === "checks" || kind === "interval") {
-      showProfileSection("Checks");
-      fireEvent.click(screen.getByRole("button", { name: "Add check" }));
-      fireEvent.change(screen.getByLabelText("Check name 1"), { target: { value: "Taste" } });
-      if (kind === "checks") {
-        fireEvent.click(screen.getByRole("button", { name: "Add check" }));
-        fireEvent.change(screen.getByLabelText("Check name 2"), { target: { value: "Taste" } });
-        fields = [screen.getByLabelText("Check name 1"), screen.getByLabelText("Check name 2")];
-      } else {
-        fields = [screen.getByLabelText("Check interval 1")];
-        fireEvent.change(fields[0], { target: { value: "0" } });
-      }
-    } else {
-      fields = [screen.getByLabelText("pH minimum"), screen.getByLabelText("pH maximum")];
-      fireEvent.change(fields[0], { target: { value: kind === "ph-incomplete" ? "" : "10" } });
-      fireEvent.change(fields[1], { target: { value: kind === "ph-incomplete" ? "4.2" : "2" } });
-    }
+    const name = screen.getByLabelText("Name");
+    fireEvent.change(name, { target: { value: "   " } });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
-    // A failed save shows the section that holds the first invalid field.
-    if (kind !== "name") expect(fields[0].closest("[data-section]")!.hasAttribute("hidden")).toBe(false);
-    for (const field of fields) {
-      expect(field.getAttribute("aria-invalid")).toBe("true");
-      const message = document.getElementById(field.getAttribute("aria-describedby")!);
-      expect(message?.textContent?.length).toBeGreaterThan(0);
-      expect(field.parentElement!.contains(message) || field.closest("label")?.contains(message)).toBe(true);
-    }
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    const message = document.getElementById(name.getAttribute("aria-describedby")!);
+    expect(message?.textContent?.length).toBeGreaterThan(0);
+    expect(name.parentElement!.contains(message)).toBe(true);
+    expect(localStorage.getItem("fermentstation.profiles")).toBe(before);
+  });
+
+  it("shows the Checks tab with an alert when a profile save rejects duplicate checks", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
+    fireEvent.click(profileManagementButton("Edit Kombucha F1"));
+    const before = localStorage.getItem("fermentstation.profiles");
+    showProfileSection("Checks");
+    fireEvent.click(screen.getByRole("button", { name: "Add check" }));
+    fireEvent.change(profileSheet().getByLabelText("Check name"), { target: { value: "Taste test" } });
+    closeProfileSheet();
+    showProfileSection("Guidance");
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(screen.getByRole("alert").textContent).toContain("Check names must be present and unique.");
+    expect(profileSectionShown("Checks")).toBe(true);
     expect(localStorage.getItem("fermentstation.profiles")).toBe(before);
   });
 
@@ -1999,16 +2031,18 @@ describe("batch workflow", () => {
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
 
     expect(screen.getByLabelText("Name").closest("h1")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Guidance step 1"), { target: { value: "Keep it warm and shaded." } });
-    fireEvent.change(screen.getByLabelText("Temperature minimum"), { target: { value: "18" } });
-    fireEvent.change(screen.getByLabelText("Temperature maximum"), { target: { value: "22" } });
+    editProfileStep(1, "Keep it warm and shaded.");
+    const temperature = openProfileCondition("Temperature");
+    fireEvent.change(temperature.getByLabelText("Temperature minimum"), { target: { value: "18" } });
+    fireEvent.change(temperature.getByLabelText("Temperature maximum"), { target: { value: "22" } });
+    closeProfileSheet();
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
 
     const card = screen.getByRole("button", { name: "View Kombucha F1 guidance" }).closest("article");
     expect(card?.textContent).not.toContain("Sweet tea · SCOBY");
     fireEvent.click(screen.getByRole("button", { name: "View Kombucha F1 guidance" }));
     const guidance = within(screen.getByRole("dialog", { name: "Kombucha F1" }));
-    expect(guidance.getByText("Keep it warm and shaded.")).toBeTruthy();
+    expect(guidance.getByText(/^Keep it warm and shaded: Steep the tea/)).toBeTruthy();
     expect(guidance.getByText("18–22 °C")).toBeTruthy();
   });
 
@@ -2017,10 +2051,12 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Add profile"));
 
-    expect(screen.getByText(/No guidance steps yet/)).toBeTruthy();
+    expect(screen.getByText("No steps yet.")).toBeTruthy();
     expect(screen.queryByText("Instructions")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add step" }));
-    fireEvent.change(screen.getByLabelText("Guidance step 1"), { target: { value: "Start below 25°C." } });
+    fireEvent.change(profileSheet().getByLabelText("Step name"), { target: { value: "Start below 25°C." } });
+    closeProfileSheet();
+    expect(screen.getByRole("button", { name: "Edit step 1: Start below 25°C." })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "New profile" } });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
 
@@ -2037,7 +2073,7 @@ describe("batch workflow", () => {
     fireEvent.click(topbar.getByRole("button", { name: "Start a batch" }));
     const startDialog = within(screen.getByRole("dialog", { name: "Start a batch" }));
     fireEvent.change(startDialog.getByLabelText(/start date/i), {
-      target: { value: "2026-08-01" },
+      target: { value: localDateForTest() },
     });
     fireEvent.change(startDialog.getByLabelText(/batch name/i), {
       target: { value: "Kitchen kombucha" },
@@ -2140,10 +2176,10 @@ describe("batch workflow", () => {
     fireEvent.click(profileManagementButton("Edit Sauerkraut"));
     showProfileSection("Amounts");
     const editor = within(document.getElementById("profile-editor-form")!);
-    expect(editor.getByRole("heading", { name: "Amounts it works out" })).toBeTruthy();
-    expect(editor.getByText("Salt: 2% of the cabbage weight, e.g. 20 g for 1 kg")).toBeTruthy();
-    expect(editor.queryByRole("button", { name: "Add formula" })).toBeNull();
-    fireEvent.change(editor.getByLabelText(/Expected duration/), { target: { value: "7" } });
+    expect(editor.getByRole("button", { name: "Edit Salt" })).toBeTruthy();
+    expect(editor.getByRole("button", { name: "Measured by Cabbage weight in kg" })).toBeTruthy();
+    fireEvent.change(openProfileCondition("Duration").getByLabelText("Expected duration"), { target: { value: "7" } });
+    closeProfileSheet();
     fireEvent.click(editor.getByRole("button", { name: "Save profile" }));
     const sauerkraut = createProfileState().profiles.find(({ id }) => id === "starter-sauerkraut")!;
     expect(JSON.parse(localStorage.getItem("fermentstation.profiles")!).profiles.find(({ id }: { id: string }) => id === sauerkraut.id))
@@ -2194,16 +2230,22 @@ describe("batch workflow", () => {
 
   it("surfaces recurring checks on Today and Calendar", () => {
     pinTodayMidMonth();
+    // Start from a profile without the starter's own checks so only the added one is scheduled.
+    const state = createProfileState();
+    state.profiles[0] = { ...state.profiles[0], checks: [] };
+    localStorage.setItem("fermentstation.profiles", JSON.stringify(state));
     render(<App />);
     const navigation = within(screen.getByRole("navigation", { name: "Primary navigation" }));
     const topbar = within(document.querySelector(".design-topbar")!);
     fireEvent.click(navigation.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
-    fireEvent.change(screen.getByLabelText(/Expected duration/), { target: { value: "14" } });
+    fireEvent.change(openProfileCondition("Duration").getByLabelText("Expected duration"), { target: { value: "14" } });
+    closeProfileSheet();
     showProfileSection("Checks");
     fireEvent.click(screen.getByRole("button", { name: "Add check" }));
-    fireEvent.change(screen.getByLabelText("Check name 1"), { target: { value: "Taste" } });
-    fireEvent.change(screen.getByLabelText("Check interval 1"), { target: { value: "2" } });
+    fireEvent.change(profileSheet().getByLabelText("Check name"), { target: { value: "Taste" } });
+    fireEvent.change(profileSheet().getByLabelText("Check interval"), { target: { value: "2" } });
+    closeProfileSheet();
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     fireEvent.click(navigation.getByRole("button", { name: "My batches" }));
     fireEvent.click(topbar.getByRole("button", { name: "Start a batch" }));
@@ -2269,7 +2311,7 @@ describe("batch workflow", () => {
     fireEvent.change(screen.getByLabelText("Finish date"), { target: { value: finishDate } });
     fireEvent.click(detail.getByRole("button", { name: /Back to batches/i }));
     fireEvent.click(navigation.getByRole("button", { name: "Checks" }));
-    const upcoming = within(screen.getByRole("region", { name: /Upcoming/ }));
+    const upcoming = within(screen.getByRole("region", { name: /^Upcoming ·/ }));
 
     fireEvent.click(upcoming.getByRole("button", { name: `Choose a batch for ${finishDate}` }));
     const chooser = screen.getByRole("dialog", { name: `Choose a batch for ${finishDate}` });
@@ -2323,12 +2365,16 @@ describe("batch workflow", () => {
   });
 
   it("adds, renames, and removes a batch-local check", () => {
+    // Start from a profile without the starter's own checks so the batch-local one stands alone.
+    const state = createProfileState();
+    state.profiles[0] = { ...state.profiles[0], checks: [] };
+    localStorage.setItem("fermentstation.profiles", JSON.stringify(state));
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Start a batch" }));
     fireEvent.click(newBatchSubmit());
     openMenuView("Recurring checks");
     fireEvent.click(screen.getByRole("button", { name: "Add check" }));
-    fireEvent.change(screen.getByLabelText("Check name"), { target: { value: "Burp" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Check name" }), { target: { value: "Burp" } });
     fireEvent.click(screen.getByRole("button", { name: "Add recurring check" }));
 
     fireEvent.change(screen.getByLabelText("Burp interval days"), { target: { value: "0" } });
@@ -2451,8 +2497,10 @@ describe("batch workflow", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
-    fireEvent.change(screen.getByLabelText("pH minimum"), { target: { value: "3.2" } });
-    fireEvent.change(screen.getByLabelText("pH maximum"), { target: { value: "3.6" } });
+    const ph = openProfileCondition("pH");
+    fireEvent.change(ph.getByLabelText("pH minimum"), { target: { value: "3.2" } });
+    fireEvent.change(ph.getByLabelText("pH maximum"), { target: { value: "3.6" } });
+    closeProfileSheet();
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     fireEvent.click(screen.getByRole("button", { name: "My batches" }));
     fireEvent.click(screen.getByRole("button", { name: "Start a batch" }));
@@ -2491,8 +2539,10 @@ describe("batch workflow", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     fireEvent.click(profileManagementButton("Edit Kombucha F1"));
-    fireEvent.change(screen.getByLabelText("Temperature minimum"), { target: { value: "18" } });
-    fireEvent.change(screen.getByLabelText("Temperature maximum"), { target: { value: "22" } });
+    const temperature = openProfileCondition("Temperature");
+    fireEvent.change(temperature.getByLabelText("Temperature minimum"), { target: { value: "18" } });
+    fireEvent.change(temperature.getByLabelText("Temperature maximum"), { target: { value: "22" } });
+    closeProfileSheet();
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("button", { name: "°F / qt" }));

@@ -57,6 +57,7 @@ import {
   type ProfileCalculation,
   type ProfileInput,
 } from "./domain/profiles";
+import { draftFromProfile, ProfileEditorSections, profileFromDraft, type EditorDraft, type ProfileSection } from "./ProfileEditor";
 import {
   createShellState,
   selectDestination,
@@ -560,6 +561,11 @@ export function App() {
     const main = document.getElementById("main-content");
     if (main) main.scrollTop = 0;
   }, [shell.destination]);
+  useEffect(() => {
+    // Opening a profile starts at its name, not at the list's scroll position (the name no longer takes focus).
+    if (!editingProfileId) return;
+    for (const scroller of document.querySelectorAll<HTMLElement>("#main-content, .design-dashboard")) scroller.scrollTop = 0;
+  }, [editingProfileId]);
 
   useEffect(() => {
     if (webStorage.current !== "loading") return;
@@ -2429,12 +2435,6 @@ interface ProfilesProps {
   onIngredient(profile: FermentationProfile, calculation: ProfileCalculation): void;
 }
 
-interface ProfileCheckRow {
-  id: string;
-  name: string;
-  intervalDays: number;
-}
-
 function formatNumber(value: number) {
   return Number.isInteger(value) ? String(value) : String(value).replace(/0+$/, "").replace(/\.$/, "");
 }
@@ -2449,8 +2449,7 @@ function RichProfileText({ value }: { value: string }) {
 }
 
 // The profile editor shows one section at a time, picked from the same RubberSegment row as the batch filter
-// (user, 2026-11-30). Hidden sections stay mounted, so their fields keep their values and are submitted with Save.
-type ProfileSection = "guidance" | "conditions" | "checks" | "amounts" | "about";
+// (user, 2026-11-30). The sections edit a draft (see ProfileEditor.tsx) that is saved with the form.
 const profileSections: { value: ProfileSection; label: string; icon: "book" | "temp" | "bell" | "drop" | "note" }[] = [
   { value: "guidance", label: "Guidance", icon: "book" },
   { value: "conditions", label: "Conditions", icon: "temp" },
@@ -2464,26 +2463,17 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView, 
   const [section, setSection] = useState<ProfileSection>("guidance");
   const [errors, setErrors] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [checkRows, setCheckRows] = useState<ProfileCheckRow[]>([]);
-  const [guidanceRows, setGuidanceRows] = useState<string[]>([]);
+  const [editorDraft, setEditorDraft] = useState<EditorDraft | null>(null);
   const [message, setMessage] = useState("");
-  const checkInputsRef = useRef<Record<string, HTMLInputElement | null>>({});
   const addProfileRef = useRef<HTMLButtonElement>(null);
   const editButtons = useRef<Record<string, HTMLButtonElement | null>>({});
   const returnProfileId = useRef<string | null>(null);
-  const [focusCheckId, setFocusCheckId] = useState<string | null>(null);
 
   useEffect(() => {
     if (editing || !returnProfileId.current) return;
     (editButtons.current[returnProfileId.current] ?? addProfileRef.current)?.focus({ preventScroll: true });
     returnProfileId.current = null;
   }, [editing]);
-
-  useEffect(() => {
-    if (!focusCheckId) return;
-    checkInputsRef.current[focusCheckId]?.focus();
-    setFocusCheckId(null);
-  }, [checkRows, focusCheckId]);
 
   function edit(profile: FermentationProfile) {
     draft.dirty.current = false;
@@ -2493,10 +2483,7 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView, 
     setMessage("");
     setEditing(profile);
     setSection("guidance");
-    setGuidanceRows(profile.guidance);
-    setCheckRows(profile.checks.map((check) => ({
-      id: check.id ?? createClientId(), name: check.name, intervalDays: check.intervalDays,
-    })));
+    setEditorDraft(draftFromProfile(profile, createClientId));
     onEditingChange(profile.id);
   }
 
@@ -2506,15 +2493,14 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView, 
     setEditing(null);
     setErrors([]);
     setFieldErrors({});
-    setCheckRows([]);
-    setGuidanceRows([]);
-    setFocusCheckId(null);
+    setEditorDraft(null);
     onEditingChange(null);
   }
 
-  function revealSection(fieldId?: string) {
-    const holder = fieldId ? document.getElementById(fieldId)?.closest<HTMLElement>("[data-section]") : null;
-    if (holder?.dataset.section) setSection(holder.dataset.section as ProfileSection);
+  function changeDraft(next: EditorDraft) {
+    draft.dirty.current = true;
+    setErrors([]);
+    setEditorDraft(next);
   }
 
   function duplicate(profile: FermentationProfile) {
@@ -2533,82 +2519,23 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView, 
     setMessage(`${profile.name} profile deleted. Existing batches are unchanged.`);
   }
 
-  function updateCheck(id: string, update: Partial<ProfileCheckRow>) {
-    setCheckRows(checkRows.map((check) => check.id === id ? { ...check, ...update } : check));
-  }
-
-  function addCheck() {
-    draft.dirty.current = true;
-    const id = createClientId();
-    setCheckRows([...checkRows, { id, name: "", intervalDays: 7 }]);
-    setFocusCheckId(id);
-  }
-
-  function removeCheck(index: number) {
-    draft.dirty.current = true;
-    setCheckRows(checkRows.filter((_, checkIndex) => checkIndex !== index));
-  }
-
-  function addGuidanceStep() {
-    draft.dirty.current = true;
-    setGuidanceRows([...guidanceRows, ""]);
-  }
-
-  function updateGuidanceStep(index: number, value: string) {
-    setGuidanceRows(guidanceRows.map((step, stepIndex) => stepIndex === index ? value : step));
-  }
-
-  function removeGuidanceStep(index: number) {
-    draft.dirty.current = true;
-    setGuidanceRows(guidanceRows.filter((_, stepIndex) => stepIndex !== index));
-  }
-
   function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    if (!editing) return;
-    const originalPh = phRangeFor(editing);
-    const phUnchanged = String(data.get("phMin") ?? "") === String(originalPh.min) && String(data.get("phMax") ?? "") === String(originalPh.max);
-    const profile = {
-      id: editing?.id ?? createClientId(),
+    if (!editing || !editorDraft) return;
+    const profile: FermentationProfile = {
+      id: editing.id,
       name: String(data.get("name") ?? "").trim(),
-      guidance: guidanceRows.map((step) => step.trim()).filter(Boolean),
-      temperatureMinC: String(data.get("temperatureMinC") ?? "").trim() === ""
-        ? undefined
-        : Number(data.get("temperatureMinC")),
-      temperatureMaxC: String(data.get("temperatureMaxC") ?? "").trim() === ""
-        ? undefined
-        : Number(data.get("temperatureMaxC")),
-      phZones: phUnchanged ? editing.phZones : [...editing.phZones.filter(({ label }) => label !== "optimal"), ...parsePhRange(data.get("phMin"), data.get("phMax"))],
-      expectedDurationDays: data.get("expectedDurationDays")
-        ? Number(data.get("expectedDurationDays"))
-        : undefined,
-      // Inputs and calculations come with the profile; the editor never changes them.
-      inputs: editing.inputs.map((input) => ({ ...input })),
-      calculations: editing.calculations.map((calculation) => ({ ...calculation })),
-      checks: checkRows,
+      ...profileFromDraft(editorDraft, editing),
     };
 
     const nextErrors = validateProfile(profile);
-    if ((String(data.get("phMin") ?? "").trim() === "") !== (String(data.get("phMax") ?? "").trim() === "")) {
-      nextErrors.push("The optimal pH zone must include both minimum and maximum values.");
-    }
     if (!profile.name || nextErrors.length > 0) {
       setErrors(nextErrors);
-      const adjacent: FieldErrors = {};
-      const mark = (ids: string[], messages: string[]) => { if (messages.length) for (const id of ids) adjacent[id] = messages.join(" "); };
-      if (!profile.name) adjacent["profile-name"] = "Profile name is required.";
-      mark(["profile-duration"], nextErrors.filter((message) => message.startsWith("Expected duration")));
-      mark(["profile-temperature-min", "profile-temperature-max"], nextErrors.filter((message) => message.startsWith("Temperature range")));
-      mark(["profile-ph-min", "profile-ph-max"], nextErrors.filter((message) => message.includes("pH zone")));
-      for (const check of checkRows) {
-        if (!check.name.trim() || checkRows.filter((row) => row.name.trim().toLowerCase() === check.name.trim().toLowerCase()).length > 1) {
-          mark([`profile-check-${check.id}-name`], nextErrors.filter((message) => message === "Check names must be present and unique."));
-        }
-        mark([`profile-check-${check.id}-interval`], nextErrors.filter((message) => message === `${check.name || "Check"} interval must be a positive whole number.`));
-      }
-      setFieldErrors(adjacent);
-      revealSection(Object.keys(adjacent)[0]);
+      setFieldErrors(profile.name ? {} : { "profile-name": "Profile name is required." });
+      // Show the tab that holds the first problem; a missing name is visible above the tabs.
+      const first = nextErrors[0] ?? "";
+      if (first) setSection(/^Check|interval must/.test(first) ? "checks" : /^(Temperature|Expected)|pH/.test(first) ? "conditions" : "amounts");
       return;
     }
 
@@ -2621,9 +2548,8 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView, 
   return (
     <section className="profiles">
       {editing && (() => {
-        const phRange = phRangeFor(editing);
         return (
-          <div className="profile-editor-page" onChange={() => { draft.dirty.current = true; }} onInput={() => { setErrors([]); setFieldErrors({}); }} onInvalid={(event) => captureFieldError(event, (id, message) => { setFieldErrors((previous) => ({ ...previous, [id]: message })); revealSection(id); })}>
+          <div className="profile-editor-page" onChange={() => { draft.dirty.current = true; }} onInput={() => { setErrors([]); setFieldErrors({}); }} onInvalid={(event) => captureFieldError(event, (id, message) => { setFieldErrors((previous) => ({ ...previous, [id]: message })); })}>
             <header className="profile-mobile-bar">
               <StationLogo />
               <strong>FermentStation</strong>
@@ -2639,7 +2565,7 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView, 
               <RubberSegment
                 aria-label="Profile sections"
                 className="batch-filter"
-                items={profileSections.filter(({ value }) => value !== "amounts" || editing.calculations.length > 0).map(({ value, label, icon }) => ({
+                items={profileSections.map(({ value, label, icon }) => ({
                   value,
                   ariaLabel: label,
                   icon: <span className="filter-mark" aria-hidden="true"><DesignIcon name={icon} /></span>,
@@ -2659,50 +2585,7 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView, 
             </div>
 
             <form className="profile-editor-form" id="profile-editor-form" key={editing.id} onSubmit={save}>
-              <section className="profile-editor-section bowed" data-section="guidance" hidden={section !== "guidance"}>
-                <div className="profile-editor-section-head"><div><p className="profile-editor-kicker">01 / The method</p><h2>Guidance</h2><p className="profile-editor-intro">Optional steps to follow when you start a batch.</p></div><button className="profile-editor-text-button" onClick={addGuidanceStep} type="button">Add step</button></div>
-                {guidanceRows.length === 0 && <p className="profile-editor-check-empty">No guidance steps yet. Add one when this profile needs a sequence to follow.</p>}
-                <div className="profile-editor-guidance-rows">
-                  {guidanceRows.map((step, index) => <label className="profile-editor-guidance-row" key={index}><span>Guidance step {index + 1}</span><textarea aria-label={`Guidance step ${index + 1}`} onChange={(event) => updateGuidanceStep(index, event.target.value)} value={step} /><button className="profile-editor-text-button" onClick={() => removeGuidanceStep(index)} type="button">Remove step</button></label>)}
-                </div>
-              </section>
-
-              <section className="profile-editor-section bowed" data-section="conditions" hidden={section !== "conditions"}>
-                <div className="profile-editor-section-head"><div><p className="profile-editor-kicker">02 / Conditions</p><h2>Temperature, pH and time</h2><p className="profile-editor-intro">The conditions used to start new batches.</p></div></div>
-                <div className="profile-editor-fields">
-                  <label className="profile-editor-field"><span>Temperature minimum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-temperature-min")} aria-label="Temperature minimum" defaultValue={editing.temperatureMinC ?? ""} min="0" max="100" name="temperatureMinC" step="any" type="number" /><i>°C</i></span><FieldError errors={fieldErrors} id="profile-temperature-min" /></label>
-                  <label className="profile-editor-field"><span>Temperature maximum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-temperature-max")} aria-label="Temperature maximum" defaultValue={editing.temperatureMaxC ?? ""} min="0" max="100" name="temperatureMaxC" step="any" type="number" /><i>°C</i></span><FieldError errors={fieldErrors} id="profile-temperature-max" /></label>
-                  <label className="profile-editor-field"><span>pH minimum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-ph-min")} aria-label="pH minimum" defaultValue={phRange.min} min="0" max="14" name="phMin" step="any" type="number" /><i>pH</i></span><FieldError errors={fieldErrors} id="profile-ph-min" /></label>
-                  <label className="profile-editor-field"><span>pH maximum</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-ph-max")} aria-label="pH maximum" defaultValue={phRange.max} min="0" max="14" name="phMax" step="any" type="number" /><i>pH</i></span><FieldError errors={fieldErrors} id="profile-ph-max" /></label>
-                  <label className="profile-editor-field"><span>Expected duration</span><span className="profile-editor-suffix"><input {...fieldErrorProps(fieldErrors, "profile-duration")} aria-label="Expected duration" defaultValue={editing.expectedDurationDays ?? ""} min="1" name="expectedDurationDays" type="number" /><i>days</i></span><FieldError errors={fieldErrors} id="profile-duration" /></label>
-                  <p className="profile-editor-field wide">The pH range edits the optimal zone. Other saved pH zones are kept.</p>
-                </div>
-              </section>
-
-              <section className="profile-editor-section bowed" data-section="checks" hidden={section !== "checks"}>
-                <div className="profile-editor-section-head"><div><p className="profile-editor-kicker">03 / Recurring checks</p><h2>Checks for each batch</h2><p className="profile-editor-intro">Copied to new batches and scheduled from their start date.</p></div><button className="profile-editor-text-button" onClick={addCheck} type="button">Add check</button></div>
-                <div className="profile-editor-checks">
-                  {checkRows.length === 0 && <p className="profile-editor-check-empty">No recurring checks yet. Add one when this profile needs a repeating rhythm.</p>}
-                  {checkRows.map((check, index) => (
-                    <div className="profile-editor-check-row" key={check.id}>
-                      <label><span>Check</span><input {...fieldErrorProps(fieldErrors, `profile-check-${check.id}-name`)} aria-label={`Check name ${index + 1}`} onChange={(event) => updateCheck(check.id, { name: event.target.value })} placeholder="e.g. Taste and smell" ref={(input) => { checkInputsRef.current[check.id] = input; }} value={check.name} /><FieldError errors={fieldErrors} id={`profile-check-${check.id}-name`} /></label>
-                      <label><span>Every</span><input {...fieldErrorProps(fieldErrors, `profile-check-${check.id}-interval`)} aria-label={`Check interval ${index + 1}`} min="1" onChange={(event) => updateCheck(check.id, { intervalDays: Number(event.target.value) })} type="number" value={check.intervalDays || ""} /><FieldError errors={fieldErrors} id={`profile-check-${check.id}-interval`} /></label>
-                      <span className="profile-editor-check-unit">days</span>
-                      <button aria-label={`Remove ${check.name || "check"}`} className="utility-circle utility-circle-dark profile-editor-icon-button" onClick={() => removeCheck(index)} type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></svg></button>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              {editing.calculations.length > 0 && <section className="profile-editor-section bowed" aria-labelledby="profile-calculations-heading" data-section="amounts" hidden={section !== "amounts"}>
-                <div className="profile-editor-section-head"><div><p className="profile-editor-kicker">04 / Amounts</p><h2 id="profile-calculations-heading">Amounts it works out</h2><p className="profile-editor-intro">These amounts come with the profile and stay the same. Enter what you measured when you start a batch to see how much to use.</p></div></div>
-                <CalculationList profile={editing} />
-              </section>}
-
-              <div className="profile-editor-about" data-section="about" hidden={section !== "about"}>
-                <article className="profile-editor-card bowed"><h2>What you measure</h2><p>{profileInputsText(editing)}</p><p>{editing.calculations.length ? "Enter this when you start a batch to see the amounts to use." : "Profiles you create do not work out amounts. Duplicate a starter profile to keep its amounts."}</p></article>
-                <article className="profile-editor-card profile-editor-note bowed"><h2>Existing batches stay intact</h2><p>Saving or deleting a profile never changes the snapshots, checks or observations in batches you already started.</p></article>
-              </div>
+              {editorDraft && <ProfileEditorSections draft={editorDraft} onChange={changeDraft} section={section} />}
 
               {errors.length > 0 && <div className="notice" role="alert">{errors.join(" ")}</div>}
               <div className="profile-editor-actions">
@@ -2732,25 +2615,6 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView, 
 
     </section>
   );
-}
-
-function phRangeFor(profile: FermentationProfile): { min: number | ""; max: number | "" } {
-  const zones = profile.phZones.filter(({ label }) => label === "optimal");
-  const selected = zones.length > 0 ? zones : profile.phZones;
-  return selected.length > 0
-    ? { min: Math.min(...selected.map(({ min }) => min)), max: Math.max(...selected.map(({ max }) => max)) }
-    : { min: "", max: "" };
-}
-
-function parsePhRange(minValue: FormDataEntryValue | null, maxValue: FormDataEntryValue | null): FermentationProfile["phZones"] {
-  const minText = String(minValue ?? "").trim();
-  const maxText = String(maxValue ?? "").trim();
-  if (!minText || !maxText) return [];
-  const min = Number(minText);
-  const max = Number(maxText);
-  return Number.isFinite(min) && Number.isFinite(max)
-    ? [{ label: "optimal", min, max }]
-    : [];
 }
 
 function timelineEntryText(entry: TimelineEntry, units: ShellPreferences["units"] = "metric"): string {

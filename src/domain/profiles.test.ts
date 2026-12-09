@@ -10,6 +10,8 @@ import {
   createProfileState,
   deleteProfile,
   duplicateProfile,
+  guidanceFromSteps,
+  upgradeStarterProfile,
   formatAmount,
   restoreStarterProfiles,
   starterProfileIds,
@@ -174,7 +176,7 @@ describe("fermentation profiles", () => {
     const base = createProfileState().profiles[0];
 
     expect(validateProfile({ ...base, temperatureMinC: 18, temperatureMaxC: 28 })).toEqual([]);
-    expect(validateProfile({ ...base, temperatureMinC: 28 }).some((error) => error.startsWith("Temperature range"))).toBe(true);
+    expect(validateProfile({ ...base, temperatureMinC: 28, temperatureMaxC: undefined }).some((error) => error.startsWith("Temperature range"))).toBe(true);
     expect(validateProfile({ ...base, temperatureMinC: 28, temperatureMaxC: 18 }).some((error) => error.startsWith("Temperature range"))).toBe(true);
     expect(validateProfile({ ...base, temperatureMinC: -1, temperatureMaxC: 18 }).some((error) => error.startsWith("Temperature range"))).toBe(true);
   });
@@ -205,5 +207,41 @@ describe("fermentation profiles", () => {
     const readded = addProfile(deleted, starter("starter-sauerkraut"));
 
     expect(readded.profiles.filter(({ id }) => id === "starter-sauerkraut")).toHaveLength(1);
+  });
+});
+
+describe("editor rework: emoji steps and starter upgrade", () => {
+  it("turns emoji steps into the guidance sentences batches read", () => {
+    expect(guidanceFromSteps([
+      { emoji: "🫖", title: "Brew sweet tea.", detail: "Let it cool to room temperature" },
+      { emoji: "📝", title: "  " },
+      { emoji: "👅", title: "Taste daily" },
+    ])).toEqual(["Brew sweet tea: Let it cool to room temperature", "Taste daily"]);
+  });
+
+  it("gives every starter its own tailored steps, notes and conditions", () => {
+    for (const profile of createProfileState().profiles) {
+      expect(profile.steps?.length, profile.id).toBeGreaterThan(0);
+      expect(profile.guidance).toEqual(guidanceFromSteps(profile.steps!));
+      expect(profile.notes?.length, profile.id).toBeGreaterThan(0);
+      expect(validateProfile(profile), profile.id).toEqual([]);
+    }
+  });
+
+  it("upgrades an untouched stored starter to the tailored content and keeps edited guidance", () => {
+    const kombucha = createProfileState().profiles.find(({ id }) => id === "starter-kombucha-f1")!;
+    const legacy = ["Keep at room temperature and cover with a breathable cloth.", "Taste after 7 days, then bottle when pleasantly tart."];
+    const untouched = upgradeStarterProfile({ ...kombucha, steps: undefined, notes: undefined, guidance: legacy, checks: [] });
+    expect(untouched.steps).toEqual(kombucha.steps);
+    expect(untouched.checks).toEqual(kombucha.checks);
+
+    const edited = upgradeStarterProfile({ ...kombucha, steps: undefined, guidance: ["My own way"] });
+    expect(edited.steps).toEqual([{ emoji: "📝", title: "My own way" }]);
+    expect(edited.guidance).toEqual(["My own way"]);
+  });
+
+  it("leaves profiles that are not starters alone", () => {
+    const custom = { ...createProfileState().profiles[0], id: "mine", steps: undefined };
+    expect(upgradeStarterProfile(custom)).toBe(custom);
   });
 });

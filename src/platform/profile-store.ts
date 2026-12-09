@@ -2,7 +2,7 @@ import {
   isProfileCalculation,
   normalizeProfile,
   normalizeProfileChecks,
-  withStarterAmounts,
+  upgradeStarterProfile,
   type FermentationProfile,
   type ProfileRecord,
   type ProfileState,
@@ -56,7 +56,7 @@ function isProfile(value: unknown): value is ProfileRecord {
 }
 
 function normalizeStoredProfile(profile: ProfileRecord): FermentationProfile {
-  return withStarterAmounts({
+  return upgradeStarterProfile({
     ...normalizeProfile(profile),
     inputs: profile.inputs ?? [],
     calculations: (profile.calculations ?? []).filter(isProfileCalculation),

@@ -98,7 +98,7 @@ export function createBatch(
     inputValues: values,
     calculationValues: {},
     finishDate,
-    checks: profileSnapshot.checks.map((check) => ({
+    checks: profileSnapshot.checks.filter(({ enabled }) => enabled !== false).map((check) => ({
       id: createStableId("batch-check"),
       name: check.name,
       intervalDays: check.intervalDays,
