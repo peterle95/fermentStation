@@ -1255,13 +1255,7 @@ describe("batch workflow", () => {
     expect(within(recipe).getByLabelText("Tea (l)")).toBeTruthy();
     expect(recipe.textContent).toContain("Snapshot guidance.");
     expect(within(recipe).queryByRole("button", { name: "See all" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Open .+ profile$/ }));
-    dialog = screen.getByRole("dialog", { name: profile.name });
-    expect(dialog.textContent).toContain("Snapshot guidance.");
-    expect(dialog.textContent).toContain("7 days");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Start a batch" }));
-    expect((screen.getByLabelText("Fermentation profile") as HTMLSelectElement).value).toBe(profile.id);
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", { name: /^Open .+ profile$/ })).toBeNull();
     expect(localStorage.getItem("fermentstation.batches")).toBe(stored);
     fireEvent.click(screen.getByRole("button", { name: "Batch menu" }));
     const menu = within(document.getElementById("batch-menu")!);
@@ -1827,12 +1821,13 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "My batches" }));
     const detail = within(screen.getByRole("complementary", { name: "Selected batch" }));
     expect(detail.getByText("Original observation")).toBeTruthy();
-    fireEvent.click(detail.getByRole("button", { name: "Open Kombucha F1 profile" }));
-    const overview = within(screen.getByRole("dialog", { name: "Kombucha F1" }));
-    expect(overview.getByText("Original method.")).toBeTruthy();
-    expect(overview.getByText("Taste · every 2 days")).toBeTruthy();
-    expect(overview.getByText("Water volume (l)")).toBeTruthy();
-    expect(overview.getByText("Sugar: 70 g for each litre of water, e.g. 70 g for 1 l")).toBeTruthy();
+    expect(detail.queryByRole("button", { name: "Open Kombucha F1 profile" })).toBeNull();
+    expect(detail.getByText("Original method.")).toBeTruthy();
+    expect(detail.getByLabelText("Water volume (l)")).toBeTruthy();
+    fireEvent.click(detail.getByRole("button", { name: "Batch menu" }));
+    fireEvent.click(within(document.getElementById("batch-menu")!).getByRole("button", { name: /^Recurring checks/ }));
+    expect((screen.getByLabelText("Check name: Taste") as HTMLInputElement).value).toBe("Taste");
+    expect((screen.getByLabelText("Taste interval days") as HTMLInputElement).value).toBe("2");
   });
 
   it("opens ingredient preparation from the recipe card and returns focus on close", () => {
@@ -2387,11 +2382,11 @@ describe("batch workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start a batch" }));
     fireEvent.click(newBatchSubmit());
     const guidance = showGuidanceSection("Checks");
-    expect(guidance.getByText("Copy of Kombucha F1 profile")).toBeTruthy();
+    expect(guidance.queryByText("Copy of Kombucha F1 profile")).toBeNull();
     fireEvent.click(guidance.getByRole("button", { name: "Add check" }));
     fireEvent.change(profileSheet().getByLabelText("Check name"), { target: { value: "Burp" } });
     expect(screen.getAllByText("Saved to this batch only").length).toBeGreaterThan(0);
-    expect(guidance.getByText("Edited for this batch")).toBeTruthy();
+    expect(guidance.queryByText("Edited for this batch")).toBeNull();
 
     fireEvent.change(profileSheet().getByLabelText("Check interval"), { target: { value: "0" } });
     expect(guidance.getByRole("alert").textContent).toContain("positive whole number");

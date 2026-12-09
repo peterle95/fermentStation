@@ -426,7 +426,6 @@ interface BatchGuidancePaneProps {
   units: ShellPreferences["units"];
   onChange(batch: Batch): void;
   onSaved(): void;
-  onDialog(dialog: StationDialogState): void;
 }
 
 /**
@@ -434,7 +433,7 @@ interface BatchGuidancePaneProps {
  * with the latest reading beside each condition and the amounts its measurements work out. Every edit saves to this
  * batch at once and never to the profile; the Checks section runs the batch's real check schedule.
  */
-function BatchGuidancePane({ batch, profile, units, onChange, onSaved, onDialog }: BatchGuidancePaneProps) {
+function BatchGuidancePane({ batch, profile, units, onChange, onSaved }: BatchGuidancePaneProps) {
   const [section, setSection] = useState<ProfileSection>("guidance");
   const [draft, setDraft] = useState<EditorDraft>(() => draftFromProfile(batchGuidanceProfile(batch), createClientId));
   const [error, setError] = useState("");
@@ -498,10 +497,9 @@ function BatchGuidancePane({ batch, profile, units, onChange, onSaved, onDialog 
   }));
 
   return <>
-    <div className="bg-origin">
-      <span className="bg-chip" data-edited={batch.guidanceEdited || undefined}>{batch.guidanceEdited ? "Edited for this batch" : `Copy of ${snapshot.name} profile`}</span>
-      {profile && batch.guidanceEdited && <button className="bg-reset" onClick={reset} type="button">Reset to profile</button>}
-    </div>
+    {profile && batch.guidanceEdited && <div className="bg-origin">
+      <button className="bg-reset" onClick={reset} type="button">Reset to profile</button>
+    </div>}
     <div className="design-section-head batch-filter-head profile-editor-tabs bg-tabs">
       <RubberSegment
         aria-label="Guidance sections"
@@ -531,7 +529,6 @@ function BatchGuidancePane({ batch, profile, units, onChange, onSaved, onDialog 
       section={section}
     />
     {error && <div className="notice" role="alert">Not saved: {error}</div>}
-    <button className="bd-link" onClick={() => onDialog({ kind: "profile", profile: profile ?? snapshot })} type="button">Open {snapshot.name} profile<DesignIcon name="arrow" /></button>
   </>;
 }
 
@@ -2512,11 +2509,10 @@ function BatchCard({ backLabel, onBack, beforeBatchReplace, batch, profile, visi
           </section>
         </section>
         <section aria-labelledby="bd-tab-guidance" className="bd-pane" data-pane="guidance" id="bd-pane-guidance" role="tabpanel">
-          {hasEditableGuidance(batch) ? <BatchGuidancePane batch={batch} onChange={onChange} onDialog={onDialog} onSaved={onGuidanceSaved} profile={profile} units={units} /> : <section className="design-input-summary bowed" aria-label="Recipe">
+          {hasEditableGuidance(batch) ? <BatchGuidancePane batch={batch} onChange={onChange} onSaved={onGuidanceSaved} profile={profile} units={units} /> : <section className="design-input-summary bowed" aria-label="Recipe">
             <RecipeMeasurements batch={batch} onChange={onChange} />
             <h4>Guidance</h4>
             {batch.profileSnapshot.guidance.length > 0 ? <ol className="bd-steps">{batch.profileSnapshot.guidance.map((guidance, index) => <li key={`${guidance}-${index}`}><RichProfileText value={guidance} /></li>)}</ol> : <p>No active guidance in this profile snapshot.</p>}
-            <button className="bd-link" onClick={() => onDialog({ kind: "profile", profile: batch.profileSnapshot })} type="button">Open {batch.profileSnapshot.name} profile<DesignIcon name="arrow" /></button>
           </section>}
           <p className="snapshot-line sr-only"><strong>Profile snapshot:</strong> {batch.profileSnapshot.name}</p>
         </section>
@@ -2592,9 +2588,9 @@ function RichProfileText({ value }: { value: string }) {
 // (user, 2026-11-30). The sections edit a draft (see ProfileEditor.tsx) that is saved with the form.
 const profileSections: { value: ProfileSection; label: string; icon: "book" | "temp" | "bell" | "drop" | "note" }[] = [
   { value: "guidance", label: "Guidance", icon: "book" },
+  { value: "amounts", label: "Amounts", icon: "drop" },
   { value: "conditions", label: "Conditions", icon: "temp" },
   { value: "checks", label: "Checks", icon: "bell" },
-  { value: "amounts", label: "Amounts", icon: "drop" },
   { value: "about", label: "About", icon: "note" },
 ];
 

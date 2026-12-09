@@ -1684,9 +1684,7 @@ button.pe-link { min-height: var(--target-min); padding: 0 var(--space-1); text-
 
 /* A batch's own guidance (G3): the profile editor's sections on the batch's copy, with where the copy came from,
    the latest reading on each condition card and the amounts this batch's measurements work out. */
-.bg-origin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.bg-chip { display: inline-flex; align-items: center; min-height: 32px; padding: var(--space-1) var(--space-3); border-radius: var(--radius-control); background: var(--colour-sheet-control); font-size: var(--type-meta); font-weight: var(--type-meta-weight); line-height: var(--type-meta-leading); letter-spacing: var(--type-meta-tracking); }
-.bg-chip[data-edited] { background: var(--colour-action-alt); }
+.bg-origin { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 button.bg-reset { min-height: var(--target-min); padding: 0 var(--space-1); text-decoration: underline; text-underline-offset: 0.2em; }
 .bg-tabs { margin-bottom: 0; }
 .batch-filter .filter-mark:has(.bg-badge) { position: relative; }
