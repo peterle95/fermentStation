@@ -1,7 +1,23 @@
+import { kimchi } from "./starters/kimchi";
+import { kombuchaF1 } from "./starters/kombucha-f1";
+import { kombuchaF2 } from "./starters/kombucha-f2";
+import { milkKefir } from "./starters/milk-kefir";
+import { sauerkraut } from "./starters/sauerkraut";
+import { sourdough } from "./starters/sourdough";
+import { vegetableBrine } from "./starters/vegetable-brine";
+
 export interface FermentationProfile {
   id: string;
   name: string;
+  /**
+   * The method as plain sentences. Batches snapshot and show this text, so it is derived from `steps`
+   * whenever a profile has them (see guidanceFromSteps).
+   */
   guidance: string[];
+  /** The method as the profile editor shows it. Profiles saved before steps existed have none. */
+  steps?: GuidanceStep[];
+  /** Background notes shown in the profile's About tab. */
+  notes?: ProfileNote[];
   inputs: ProfileInput[];
   calculations: ProfileCalculation[];
   checks: ProfileCheck[];
@@ -11,10 +27,27 @@ export interface FermentationProfile {
   expectedDurationDays?: number;
 }
 
+export interface GuidanceStep {
+  emoji: string;
+  /** A short name, such as "Brew tea". */
+  title: string;
+  /** Optional longer explanation. */
+  detail?: string;
+}
+
+export interface ProfileNote {
+  emoji: string;
+  title: string;
+  text: string;
+}
+
 export interface ProfileCheck {
   id?: string;
   name: string;
   intervalDays: number;
+  emoji?: string;
+  /** A check switched off stays in the profile but is not copied to new batches. Missing means on. */
+  enabled?: boolean;
 }
 
 export interface PhZone {
@@ -29,12 +62,10 @@ export interface ProfileInput {
   unit: MetricUnit;
 }
 
-/**
- * A fixed ratio: `amount` of `unit` for every `per` of the input's unit.
- * Supplied with starter profiles; users never author these.
- */
+/** A ratio: `amount` of `unit` for every `per` of the input's unit. Editable in the profile's Amounts tab. */
 export interface ProfileCalculation {
   name: string;
+  emoji?: string;
   unit: MetricUnit;
   /** Name of the profile input this ratio is based on. */
   input: string;
@@ -55,151 +86,71 @@ export interface ProfileState {
   profiles: FermentationProfile[];
 }
 
-const emptyProfileFields = { inputs: [], calculations: [], checks: [], phZones: [] };
+/** A starter profile as authored in code: its guidance text is derived from its steps. */
+export type StarterProfile = Omit<FermentationProfile, "guidance" | "steps" | "notes"> & {
+  steps: GuidanceStep[];
+  notes: ProfileNote[];
+};
 
 const starterProfiles: FermentationProfile[] = [
-  {
-    id: "starter-kombucha-f1",
-    name: "Kombucha F1",
-    guidance: [
-      "Keep at room temperature and cover with a breathable cloth.",
-      "Taste after 7 days, then bottle when pleasantly tart.",
-    ],
-    ...emptyProfileFields,
-    inputs: [{ name: "Water volume", unit: "l" }],
-    calculations: [
-      {
-        name: "Sugar", unit: "g", input: "Water volume", amount: 70, per: 1,
-        instruction: "Dissolve it in your {input} of hot water.",
-        reason: "70 g for each litre of water",
-      },
-      {
-        name: "Tea", unit: "g", input: "Water volume", amount: 5, per: 1,
-        instruction: "Steep it in your {input} of hot water, then take it out.",
-        reason: "5 g for each litre of water",
-      },
-      {
-        name: "Starter liquid", unit: "ml", input: "Water volume", amount: 100, per: 1,
-        instruction: "Add it once your {input} of sweet tea has cooled.",
-        reason: "100 ml for each litre of water",
-      },
-    ],
-  },
-  {
-    id: "starter-kombucha-f2",
-    name: "Kombucha F2",
-    guidance: [
-      "Bottle finished kombucha with fruit juice and close the bottles tightly.",
-      "Open one bottle after 2 days to check the fizz, then refrigerate.",
-    ],
-    ...emptyProfileFields,
-    inputs: [{ name: "Kombucha volume", unit: "l" }],
-    calculations: [
-      {
-        name: "Fruit juice", unit: "ml", input: "Kombucha volume", amount: 100, per: 1,
-        instruction: "Share it between the bottles for your {input} of kombucha.",
-        reason: "10% of the kombucha volume",
-      },
-    ],
-  },
-  {
-    id: "starter-kimchi",
-    name: "Kimchi",
-    guidance: [
-      "Pack firmly so juice rises and leave headspace for gas.",
-      "Ferment warm briefly, then move to the fridge when the pH reaches 4.2.",
-    ],
-    ...emptyProfileFields,
-    inputs: [{ name: "Vegetable weight", unit: "kg" }],
-    calculations: [
-      {
-        name: "Salt", unit: "g", input: "Vegetable weight", amount: 20, per: 1,
-        instruction: "Mix it into your {input} of chopped vegetables.",
-        reason: "2% of the vegetable weight",
-      },
-    ],
-  },
-  {
-    id: "starter-sauerkraut",
-    name: "Sauerkraut",
-    guidance: [
-      "Use 2% salt by cabbage weight and keep cabbage below brine.",
-      "Pack tightly, weight the cabbage, and taste after 7 days.",
-    ],
-    ...emptyProfileFields,
-    inputs: [{ name: "Cabbage weight", unit: "kg" }],
-    calculations: [
-      {
-        name: "Salt", unit: "g", input: "Cabbage weight", amount: 20, per: 1,
-        instruction: "Mix it into your {input} of shredded cabbage.",
-        reason: "2% of the cabbage weight",
-      },
-    ],
-  },
-  {
-    id: "starter-vegetable-brine",
-    name: "Vegetables in brine",
-    guidance: [
-      "Pack the vegetables into a jar and pour the brine over them.",
-      "Keep everything below the brine and taste after 5 days.",
-    ],
-    ...emptyProfileFields,
-    inputs: [{ name: "Water volume", unit: "l" }],
-    calculations: [
-      {
-        name: "Salt", unit: "g", input: "Water volume", amount: 30, per: 1,
-        instruction: "Dissolve it in your {input} of water to make the brine.",
-        reason: "3% of the water volume",
-      },
-    ],
-  },
-  {
-    id: "starter-milk-kefir",
-    name: "Milk kefir",
-    guidance: [
-      "Culture milk for 24 hours, then strain and restart the next jar.",
-      "Keep the grains and refrigerate the strained kefir.",
-    ],
-    ...emptyProfileFields,
-    inputs: [{ name: "Milk volume", unit: "l" }],
-    calculations: [
-      {
-        name: "Kefir grains", unit: "g", input: "Milk volume", amount: 50, per: 1,
-        instruction: "Add them to your {input} of milk.",
-        reason: "50 g for each litre of milk",
-      },
-    ],
-  },
-  {
-    id: "starter-sourdough",
-    name: "Sourdough starter",
-    guidance: [
-      "Keep the starter loosely covered at room temperature.",
-      "Feed equal weights flour and water; use when doubled and bubbly.",
-    ],
-    ...emptyProfileFields,
-    inputs: [{ name: "Starter weight", unit: "g" }],
-    calculations: [
-      {
-        name: "Flour", unit: "g", input: "Starter weight", amount: 1, per: 1,
-        instruction: "Stir it into the {input} of starter you keep.",
-        reason: "The same weight as the starter",
-      },
-      {
-        name: "Water", unit: "g", input: "Starter weight", amount: 1, per: 1,
-        instruction: "Stir it into the {input} of starter together with the flour.",
-        reason: "The same weight as the starter",
-      },
-    ],
-  },
-];
+  kombuchaF1, kombuchaF2, kimchi, sauerkraut, vegetableBrine, milkKefir, sourdough,
+].map((starter) => ({ ...starter, guidance: guidanceFromSteps(starter.steps) }));
+
+/**
+ * The guidance starters shipped with before they had steps. A stored starter whose guidance still matches is
+ * upgraded to the new steps; one the user rewrote keeps its own text.
+ */
+const legacyStarterGuidance: Record<string, string[]> = {
+  "starter-kombucha-f1": [
+    "Keep at room temperature and cover with a breathable cloth.",
+    "Taste after 7 days, then bottle when pleasantly tart.",
+  ],
+  "starter-kombucha-f2": [
+    "Bottle finished kombucha with fruit juice and close the bottles tightly.",
+    "Open one bottle after 2 days to check the fizz, then refrigerate.",
+  ],
+  "starter-kimchi": [
+    "Pack firmly so juice rises and leave headspace for gas.",
+    "Ferment warm briefly, then move to the fridge when the pH reaches 4.2.",
+  ],
+  "starter-sauerkraut": [
+    "Use 2% salt by cabbage weight and keep cabbage below brine.",
+    "Pack tightly, weight the cabbage, and taste after 7 days.",
+  ],
+  "starter-vegetable-brine": [
+    "Pack the vegetables into a jar and pour the brine over them.",
+    "Keep everything below the brine and taste after 5 days.",
+  ],
+  "starter-milk-kefir": [
+    "Culture milk for 24 hours, then strain and restart the next jar.",
+    "Keep the grains and refrigerate the strained kefir.",
+  ],
+  "starter-sourdough": [
+    "Keep the starter loosely covered at room temperature.",
+    "Feed equal weights flour and water; use when doubled and bubbly.",
+  ],
+};
+
+/** Guidance sentences for batches: a step's title, followed by its detail when it has one. */
+export function guidanceFromSteps(steps: GuidanceStep[]): string[] {
+  return steps
+    .filter((step) => step.title.trim() || step.detail?.trim())
+    .map(({ title, detail }) => {
+      const head = title.trim();
+      const tail = detail?.trim();
+      if (!tail) return head;
+      if (!head) return tail;
+      return `${head.replace(/[.:]$/, "")}: ${tail}`;
+    });
+}
+
+/** The steps the editor shows; profiles without steps get one per guidance sentence. */
+export function profileSteps(profile: FermentationProfile): GuidanceStep[] {
+  return profile.steps ?? profile.guidance.map((title) => ({ emoji: "📝", title }));
+}
 
 export const starterProfileIds: readonly string[] = starterProfiles.map(({ id }) => id);
 
-/**
- * Starter calculations are locked, so code is their source of truth: a stored starter profile keeps its editable
- * fields but always takes the current measurement and amounts. Other profiles are returned unchanged.
- */
 /**
  * Whether a stored calculation has the current shape. Calculations saved before the amounts rework
  * ({ name, formula, unit }) fail this and are dropped on load, so they never block the rest of the data.
@@ -212,11 +163,33 @@ export function isProfileCalculation(value: unknown): value is ProfileCalculatio
     ["g", "kg", "ml", "l"].includes(String(candidate.unit));
 }
 
-export function withStarterAmounts(profile: FermentationProfile): FermentationProfile {
+/**
+ * Brings a starter profile stored before steps, notes and conditions existed up to date. Values the user set stay;
+ * only what is missing is filled from the code starter. Other profiles are returned unchanged.
+ */
+export function upgradeStarterProfile(profile: FermentationProfile): FermentationProfile {
   const starter = starterProfiles.find(({ id }) => id === profile.id);
-  if (!starter) return profile;
-  const { inputs, calculations } = cloneProfile(starter);
-  return { ...profile, inputs, calculations };
+  if (!starter || profile.steps) return profile;
+  const legacy = legacyStarterGuidance[profile.id];
+  const untouched = legacy !== undefined && legacy.length === profile.guidance.length &&
+    legacy.every((sentence, index) => sentence === profile.guidance[index]);
+  const fresh = cloneProfile(starter);
+  const steps = untouched ? fresh.steps! : profileSteps(profile);
+  const hasTemperature = profile.temperatureMinC !== undefined;
+  return {
+    ...profile,
+    steps,
+    guidance: guidanceFromSteps(steps),
+    notes: profile.notes ?? fresh.notes,
+    // Amounts were read-only before this upgrade, so a stored starter still holds the shipped ones (or stale formulas).
+    inputs: fresh.inputs,
+    calculations: fresh.calculations,
+    checks: profile.checks.length ? profile.checks : fresh.checks,
+    phZones: profile.phZones.length ? profile.phZones : fresh.phZones,
+    temperatureMinC: hasTemperature ? profile.temperatureMinC : fresh.temperatureMinC,
+    temperatureMaxC: hasTemperature ? profile.temperatureMaxC : fresh.temperatureMaxC,
+    expectedDurationDays: profile.expectedDurationDays ?? fresh.expectedDurationDays,
+  };
 }
 
 export function createProfileState(): ProfileState {
@@ -229,17 +202,36 @@ export type ProfileRecord = Omit<FermentationProfile, "guidance"> & {
 };
 
 export function normalizeProfile(profile: ProfileRecord): FermentationProfile {
-  const { guidance: rawGuidance, instructions, ...details } = profile;
-  const guidance = Array.isArray(rawGuidance)
-    ? rawGuidance.filter((step) => step.trim())
-    : [rawGuidance, instructions ?? ""].filter((step) => step.trim());
-  return { ...details, guidance };
+  const { guidance: rawGuidance, instructions, steps: rawSteps, notes: rawNotes, ...details } = profile;
+  const text = (value: unknown) => typeof value === "string" ? value : "";
+  const steps = Array.isArray(rawSteps)
+    ? rawSteps.filter((step) => step && typeof step === "object").map((step) => ({
+        emoji: text(step.emoji) || "📝",
+        title: text(step.title),
+        ...(text(step.detail).trim() ? { detail: text(step.detail) } : {}),
+      })).filter((step) => step.title.trim() || step.detail)
+    : undefined;
+  const notes = Array.isArray(rawNotes)
+    ? rawNotes.filter((note) => note && typeof note === "object").map((note) => ({
+        emoji: text(note.emoji) || "💡",
+        title: text(note.title),
+        text: text(note.text),
+      })).filter((note) => note.title.trim() || note.text.trim())
+    : undefined;
+  const guidance = steps
+    ? guidanceFromSteps(steps)
+    : Array.isArray(rawGuidance)
+      ? rawGuidance.filter((step) => step.trim())
+      : [rawGuidance, instructions ?? ""].filter((step) => step.trim());
+  return { ...details, guidance, ...(steps ? { steps } : {}), ...(notes ? { notes } : {}) };
 }
 
 export function cloneProfile(profile: FermentationProfile): FermentationProfile {
   return {
     ...profile,
     guidance: [...profile.guidance],
+    ...(profile.steps ? { steps: profile.steps.map((step) => ({ ...step })) } : {}),
+    ...(profile.notes ? { notes: profile.notes.map((note) => ({ ...note })) } : {}),
     inputs: profile.inputs.map((input) => ({ ...input })),
     calculations: profile.calculations.map((calculation) => ({ ...calculation })),
     checks: normalizeProfileChecks(profile.checks, `profile-check-${profile.id}`),

@@ -32,6 +32,11 @@ import {
 } from "./batches";
 
 const profile = () => createProfileState().profiles[0];
+const addCalendarDays = (date: string, days: number) => {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+};
 
 describe("batches", () => {
   it("starts an active batch from a named profile snapshot", () => {
@@ -58,8 +63,14 @@ describe("batches", () => {
         Tea: { suggested: null },
         "Starter liquid": { suggested: null },
       },
-      checks: [],
-      finishDate: undefined,
+      // The kombucha starter now ships its tailored checks (switched-off ones stay out of batches) and a 10-day duration.
+      checks: source.checks.filter(({ enabled }) => enabled !== false).map((check) => ({
+        id: expect.any(String),
+        name: check.name,
+        intervalDays: check.intervalDays,
+        nextDueDate: addCalendarDays("2026-08-08", check.intervalDays),
+      })),
+      finishDate: addCalendarDays("2026-08-08", source.expectedDurationDays!),
       profileSnapshot: {
         ...createProfileState().profiles[0],
         name: "Kombucha F1",
@@ -335,5 +346,16 @@ describe("batches", () => {
 
     expect(restoreBatch(deleted, "batch-1", 106 * day).batches).toEqual([batch]);
     expect(discardExpiredBatches(deleted, 107 * day)).toEqual({ batches: [], trash: [] });
+  });
+
+  it("leaves checks switched off in the profile out of new batches", () => {
+    const source = profile();
+    source.checks = [
+      { id: "a", name: "Taste test", intervalDays: 2, enabled: true },
+      { id: "b", name: "Measure pH", intervalDays: 3, enabled: false },
+      { id: "c", name: "Look for mould", intervalDays: 1 },
+    ];
+    const batch = createBatch(source, { id: "batch-checks", startDate: "2026-08-08" });
+    expect(batch.checks.map(({ name }) => name)).toEqual(["Taste test", "Look for mould"]);
   });
 });

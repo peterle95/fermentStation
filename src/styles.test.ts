@@ -39,10 +39,12 @@ function allDeclarations(selector: string, source = styles) {
 /** The bowed-outline primitive owns its own radius, clip and pseudo-element layers. */
 const isPrimitive = (rule: Rule) => rule.selectors.every((selector) => /\.bowed(?:-clip)?\b|^:where\(\.bowed/.test(selector));
 
-/** Classes that share a className literal with `bowed` / `bowed-clip` in App.tsx, mapped to the variant. */
+const profileEditor = read("./ProfileEditor.tsx");
+
+/** Classes that share a className literal with `bowed` / `bowed-clip` in App.tsx or ProfileEditor.tsx, mapped to the variant. */
 function bowedSurfaces() {
   const surfaces = new Map<string, "bowed" | "bowed-clip">();
-  for (const [, literal] of app.matchAll(/["`]([^"`]*\bbowed(?:-clip)?\b[^"`]*)["`]/g)) {
+  for (const [, literal] of (app + "\n" + profileEditor).matchAll(/["`]([^"`]*\bbowed(?:-clip)?\b[^"`]*)["`]/g)) {
     const words = literal.split(/\s+/).filter((word) => /^[a-z][a-z\d-]*$/.test(word));
     const variant = words.includes("bowed-clip") ? "bowed-clip" : "bowed";
     for (const word of words) if (word !== "bowed" && word !== "bowed-clip") surfaces.set(word, variant);
@@ -765,9 +767,8 @@ describe("utility circles and search field (swipe-rework-log.md, ticket 4; spec 
   it("makes every icon-only button in the app a utility circle, except the card and row actions of later tickets", () => {
     const tags = iconOnlyButtons();
     expect(tags.length).toBeGreaterThanOrEqual(16);
-    // Check completion joined the dark circle (ticket 8); the profile editor's remove-check button followed (ticket 12).
+    // Check completion joined the dark circle (ticket 8). Profile checks are now removed from the editor's sheet (Delete), not a circle.
     expect(app.match(/className="utility-circle utility-circle-dark design-check-complete"/g)).toHaveLength(2);
-    expect(app).toContain('className="utility-circle utility-circle-dark profile-editor-icon-button"');
     for (const tag of tags) expect(tag).toMatch(/className="utility-circle(?: utility-circle-dark)?(?: [\w-]+)*"/);
     expect(app).not.toMatch(/["\s]icon-button\b/);
   });
