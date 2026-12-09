@@ -2631,7 +2631,7 @@ function Profiles({ draft, profiles, onDelete, onSave, onEditingChange, onView, 
             </header>
             <nav className="profile-editor-crumbs" aria-label="Breadcrumb"><button onClick={closeEditor} type="button">Profiles</button></nav>
             <header className="profile-editor-head bowed">
-              <div><label className="profile-editor-eyebrow" htmlFor="profile-name">Name</label><h1><input {...fieldErrorProps(fieldErrors, "profile-name")} autoFocus className="profile-editor-title-input" defaultValue={editing.name} form="profile-editor-form" name="name" placeholder="Profile name" required /><FieldError errors={fieldErrors} id="profile-name" /></h1></div>
+              <div><label className="profile-editor-eyebrow" htmlFor="profile-name">Name</label><h1><input {...fieldErrorProps(fieldErrors, "profile-name")} className="profile-editor-title-input" defaultValue={editing.name} form="profile-editor-form" name="name" placeholder="Profile name" required /><FieldError errors={fieldErrors} id="profile-name" /></h1></div>
               <span className="profile-editor-status"><i />Editable profile</span>
             </header>
 
